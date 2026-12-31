@@ -33,6 +33,8 @@ final class RootView: NSView {
     private var cues: [SubtitleCue] = []
     private var currentCueText: String?
     private var subtitleDelay = 0.0
+    /// How far each subtitle file was shifted, so it is in step the next time too.
+    private let subtitleDelays = SubtitleChoices(name: "subtitleDelays")
     private var statusObservation: NSKeyValueObservation?
     private var playingObservation: NSKeyValueObservation?
     private var volumeObservation: NSKeyValueObservation?
@@ -732,6 +734,7 @@ final class RootView: NSView {
         guard canShiftSubtitles else { return }
         subtitleDelay = Subtitles.steppedDelay(subtitleDelay, later: later)
         renderSubtitle(Subtitles.cue(at: player.currentTime().seconds - subtitleDelay, in: cues)?.text)
+        if let subtitleFile { subtitleDelays.set(subtitleDelay == 0 ? nil : String(subtitleDelay), for: subtitleFile) }
         note(Subtitles.delayLabel(subtitleDelay))
     }
 
@@ -747,8 +750,8 @@ final class RootView: NSView {
         if announce { subtitlesOffIn = nil }   // only a file you chose turns them back on, not one picked for you
         cues = loaded
         subtitleFile = file
-        subtitleDelay = 0
-        renderSubtitle(Subtitles.cue(at: player.currentTime().seconds, in: cues)?.text)
+        subtitleDelay = subtitleDelays.value(for: file).flatMap(Double.init) ?? 0
+        renderSubtitle(Subtitles.cue(at: player.currentTime().seconds - subtitleDelay, in: cues)?.text)
         if announce { note("Subtitles from \(file.lastPathComponent)") }
         if announce, let currentURL { subtitleChoices.remember(file, for: currentURL) }
     }

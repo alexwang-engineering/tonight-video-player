@@ -6,11 +6,16 @@ struct SubtitleChoices {
     static let key = "chosenSubtitles"
     static let limit = 200
     let defaults: UserDefaults
+    let name: String
 
-    init(defaults: UserDefaults = .standard) { self.defaults = defaults }
+    /// `name`: the setting it is kept in; the same store also remembers other choices about a file or a folder.
+    init(defaults: UserDefaults = .standard, name: String = Self.key) { (self.defaults, self.name) = (defaults, name) }
 
     /// Newest last: [video path, subtitle path].
-    private var pairs: [[String]] { (defaults.array(forKey: Self.key) as? [[String]]) ?? [] }
+    private var pairs: [[String]] { (defaults.array(forKey: name) as? [[String]]) ?? [] }
+
+    func value(for url: URL) -> String? { pairs.last { $0.count == 2 && $0[0] == ResumeStore.key(url) }?[1] }
+    func set(_ value: String?, for url: URL) { store(value, for: url) }
 
     func file(for video: URL) -> URL? {
         let videoKey = ResumeStore.key(video)
@@ -33,6 +38,6 @@ struct SubtitleChoices {
         let videoKey = ResumeStore.key(video)
         var kept = pairs.filter { $0.first != videoKey }
         if let path { kept.append([videoKey, path]) }
-        defaults.set(Array(kept.suffix(Self.limit)), forKey: Self.key)
+        defaults.set(Array(kept.suffix(Self.limit)), forKey: name)
     }
 }
