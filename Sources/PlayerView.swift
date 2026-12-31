@@ -345,6 +345,7 @@ final class RootView: NSView {
     }
 
     func loadVideo(_ url: URL) {
+        let url = VideoKind.resolved(url)
         guard url.isFileURL else {
             if hasVideo { note("This player only opens files that are on your Mac.") }
             return
