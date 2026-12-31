@@ -282,6 +282,20 @@ enum SelfTest {
         check(jumps.takeBack(from: 1500, now: start.addingTimeInterval(20)) == 600.1 && jumps.origin == 1500, "going back can itself be taken back")
         jumps.tick(610, now: start.addingTimeInterval(21))
         check(jumps.origin == 1500, "a ten-second skip is not a jump")
+        // A renamed video, and one on a disk that is not there
+        let moveFolder = FileManager.default.temporaryDirectory.appendingPathComponent("tonight-moved-\(UUID().uuidString)")
+        try? FileManager.default.createDirectory(at: moveFolder, withIntermediateDirectories: true)
+        let before = moveFolder.appendingPathComponent("a.mp4"), after = moveFolder.appendingPathComponent("b.mp4")
+        FileManager.default.createFile(atPath: before.path, contents: Data([1]))
+        let moved = ResumeStore(defaults: MemoryDefaults.make())
+        moved.save(position: 100, duration: 1000, for: before)
+        try? FileManager.default.moveItem(at: before, to: after)
+        moved.followMovedFiles()
+        check(moved.position(for: after) == 100 && moved.entries().count == 1, "a renamed video keeps its place")
+        try? FileManager.default.removeItem(at: moveFolder)
+        check(ResumeStore.missingDisk("/Volumes/T7/a/b.mp4", exists: { _ in false }) == "T7" && ResumeStore.missingDisk("/Volumes/T7/a/b.mp4", exists: { _ in true }) == nil
+              && ResumeStore.missingDisk("/Users/a/b.mp4", exists: { _ in false }) == nil, "a video on a disk that is not connected is recognised")
+
         // Tonight
         check(Tonight.pointsPerMinute(longest: 10, width: 700) == 14, "short bars keep the full scale")
         check(Tonight.pointsPerMinute(longest: 100, width: 700) == 7, "long bars shrink to fit the width")

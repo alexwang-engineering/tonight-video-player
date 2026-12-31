@@ -355,6 +355,7 @@ final class RootView: NSView {
         idleTimer?.invalidate()
         window?.title = "Tonight"
 
+        if message == nil { resume.followMovedFiles() }
         tonight.reload(entries: message == nil ? resume.entries() : [], message: message)
         if message == nil {
             let keep = resume.entries().map(\.path)

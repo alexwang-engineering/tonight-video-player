@@ -205,6 +205,7 @@ struct ResumeStore {
             for (path, _) in oldestFirst.prefix(entries.count - Self.limit) { entries[path] = nil }
         }
         defaults.set(entries, forKey: Self.key)
+        rememberFile(url)
     }
 
     func forget(_ url: URL) {
