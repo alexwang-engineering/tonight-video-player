@@ -266,6 +266,7 @@ enum SelfTest {
         check(shown("/v/Planet Earth/01.mp4") == "Planet Earth · 01" && shown("/v/Show/Season 2/Episode 3.mp4") == "Show · Season 2 · Episode 3"
               && shown("/v/三体/第一集.mp4") == "三体 · 第一集" && shown("/v/Films/Alien 3.mp4") == "Alien 3", "a name that is only a number says of what")
 
+        check(Subtitles.parse("1\n00:00:01,000 --> 00:00:02,000\nHello<br />there\\Nyou\n").first?.text == "Hello\nthere\nyou", "<br> and \\N in a subtitle start a new line")
         // Tonight
         check(Tonight.pointsPerMinute(longest: 10, width: 700) == 14, "short bars keep the full scale")
         check(Tonight.pointsPerMinute(longest: 100, width: 700) == 7, "long bars shrink to fit the width")

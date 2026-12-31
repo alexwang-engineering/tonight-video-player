@@ -350,7 +350,10 @@ enum Subtitles {
             guard let timing = lines.firstIndex(where: { $0.contains("-->") }) else { continue }
             let parts = lines[timing].components(separatedBy: "-->")
             guard parts.count == 2, let start = time(parts[0]), let end = time(parts[1]), end > start else { continue }
-            let body = decodeEntities(stripTags(lines[(timing + 1)...].joined(separator: "\n")))
+            // some files break lines with <br> or \N; dropping those would run two words together
+            let written = lines[(timing + 1)...].joined(separator: "\n")
+                .replacingOccurrences(of: #"\s*(<br\s*/?>|\\N)\s*"#, with: "\n", options: [.regularExpression, .caseInsensitive])
+            let body = decodeEntities(stripTags(written))
                 .trimmingCharacters(in: .whitespacesAndNewlines)
             if !body.isEmpty { cues.append(SubtitleCue(start: start, end: end, text: body)) }
         }
