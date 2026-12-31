@@ -89,6 +89,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         playback.addItem(item("Play or Pause", #selector(togglePlay), " ", []))
         playback.addItem(item("Back 10 Seconds", #selector(skipBack), arrow(NSLeftArrowFunctionKey), []))
         playback.addItem(item("Forward 10 Seconds", #selector(skipForward), arrow(NSRightArrowFunctionKey), []))
+        playback.addItem(item("Next Frame", #selector(nextFrame), ".", []))
+        playback.addItem(item("Previous Frame", #selector(previousFrame), ",", []))
         playback.addItem(.separator())
         playback.addItem(item("Volume Up", #selector(volumeUp), arrow(NSUpArrowFunctionKey), []))
         playback.addItem(item("Volume Down", #selector(volumeDown), arrow(NSDownArrowFunctionKey), []))
@@ -184,6 +186,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
             return root?.hasVideo ?? false
         case #selector(subtitlesEarlier), #selector(subtitlesLater): return root?.canShiftSubtitles ?? false
         case #selector(toggleRoomLight): menuItem.state = Prefs.flag(Prefs.roomLight) ? .on : .off
+        case #selector(nextFrame), #selector(previousFrame): return root?.canStepFrames ?? false
         case #selector(toggleAutoNext): menuItem.state = Prefs.flag(Prefs.autoNext) ? .on : .off
         default: break
         }
@@ -213,6 +216,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
     @objc private func togglePlay() { root?.togglePlay() }
     @objc private func skipBack() { root?.skipBack() }
     @objc private func skipForward() { root?.skipForward() }
+    @objc private func nextFrame() { root?.stepFrame(by: 1) }
+    @objc private func previousFrame() { root?.stepFrame(by: -1) }
     @objc private func volumeUp() { root?.volumeUp() }
     @objc private func volumeDown() { root?.volumeDown() }
     @objc private func faster() { root.map { $0.setSpeed(Playback.nextSpeed(from: $0.speed, faster: true)) } }

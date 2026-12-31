@@ -661,6 +661,20 @@ final class RootView: NSView {
         note("Speed \(Playback.speedLabel(newSpeed))")
     }
 
+    // MARK: Frame by frame
+
+    /// One frame on or back, for finding a moment exactly; pauses first.
+    func stepFrame(by count: Int) {
+        guard let item = player.currentItem, canStepFrames else { return }
+        if player.rate != 0 { togglePlay() }
+        item.step(byCount: count)
+    }
+
+    var canStepFrames: Bool {
+        guard let item = player.currentItem, item.status == .readyToPlay else { return false }
+        return item.canStepForward || item.canStepBackward
+    }
+
     // MARK: Drag and drop (a subtitle file can be dropped on a playing video too)
 
     /// `hovering`: only whether the drop would be taken, so a big folder isn't put in order on every drag.
