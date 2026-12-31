@@ -40,6 +40,7 @@ final class RootView: NSView {
     private var lastAutosave = Date.distantPast
     private var endObserver: NSObjectProtocol?
     private var idleTimer: Timer?
+    private var nowPlaying: NowPlaying?
     private var noteTimer: Timer?
     private var occlusionObserver: NSObjectProtocol?
     private var chromeShown = true
@@ -139,6 +140,7 @@ final class RootView: NSView {
         }
 
         showStart()
+        nowPlaying = NowPlaying(player: player, root: self)
     }
 
     override var isFlipped: Bool { true }
