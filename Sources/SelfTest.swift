@@ -51,6 +51,7 @@ enum SelfTest {
               "speed stays at the fastest and slowest")
         check(Playback.nextSpeed(from: 1.1, faster: true) == 1.25, "an in-between speed steps to the next in the list")
         check(Playback.speedLabel(1.5) == "1.5×", "faster speed label")
+        check(Subtitles.subsFolderSample(), "subtitles in a Subs folder are found")
         check(Playback.steppedVolume(0.95, up: true) == 1.0, "volume stops at full")
         check(Playback.steppedVolume(0.05, up: false) == 0.0, "volume stops at silent")
         check(Playback.startVolume(saved: 0.3) == 0.3, "saved volume is used on the next launch")

@@ -419,6 +419,7 @@ enum Subtitles {
     /// Subtitle files next to a video: "Film.srt", "Film.en.srt", "Film.zh.vtt".
     static func sidecars(for video: URL) -> [URL] {
         let folder = video.deletingLastPathComponent()
+        if let inSubsFolder = subsFolderSidecars(for: video) { return inSubsFolder }
         let base = video.deletingPathExtension().lastPathComponent
         guard let names = try? FileManager.default.contentsOfDirectory(atPath: folder.path) else { return [] }
         return sidecarNames(for: base, in: names).map { folder.appendingPathComponent($0) }
