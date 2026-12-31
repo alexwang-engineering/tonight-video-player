@@ -286,6 +286,8 @@ final class TonightView: NSView {
     private var scrollAccumulator: CGFloat = 0
     private var timer: Timer?
     private var message: (String, String)?
+    /// Videos on a disk that is not connected, in words; nil when there are none.
+    private var elsewhere: String?
     var now = Date()
 
     private let side: CGFloat = 56
@@ -343,6 +345,7 @@ final class TonightView: NSView {
     /// Shows the unfinished videos, newest first, or a message when something went wrong.
     func reload(entries: [ResumeStore.Entry], message: (String, String)? = nil) {
         self.entries = ResumeStore.onDisk(entries).filter { $0.duration.isFinite && $0.duration > 0 }
+        elsewhere = Tonight.elsewhereLabel(entries.compactMap { ResumeStore.missingDisk($0.path) })
         self.message = message
         now = Date()
         firstRow = min(firstRow, max(0, self.entries.count - 1))
@@ -404,6 +407,7 @@ final class TonightView: NSView {
 
         openButton.sizeToFit()
         openButton.frame.origin = NSPoint(x: bounds.width - side - openButton.frame.width, y: bounds.height - 28 - openButton.frame.height)
+        footnote.stringValue = elsewhere ?? "Bars are as long as the time each video has left."
         footnote.sizeToFit()
         footnote.frame.origin = NSPoint(x: side, y: openButton.frame.midY - footnote.frame.height / 2)
 
@@ -415,7 +419,7 @@ final class TonightView: NSView {
             let (title, hint) = message ?? ("Nothing half-watched",
                                             "Open a video or drop one anywhere in this window. MP4, MOV and M4V work best, and subtitle files next to the video are picked up by themselves.")
             emptyTitle.stringValue = title
-            emptyHint.stringValue = hint
+            emptyHint.stringValue = message == nil ? elsewhere ?? hint : hint
             emptyButton.title = message == nil ? "Open a video…" : "Open another video…"
             emptyTitle.sizeToFit()
             let hintWidth = min(480, bounds.width - 2 * side)

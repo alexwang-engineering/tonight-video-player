@@ -296,6 +296,8 @@ enum SelfTest {
         check(ResumeStore.missingDisk("/Volumes/T7/a/b.mp4", exists: { _ in false }) == "T7" && ResumeStore.missingDisk("/Volumes/T7/a/b.mp4", exists: { _ in true }) == nil
               && ResumeStore.missingDisk("/Users/a/b.mp4", exists: { _ in false }) == nil, "a video on a disk that is not connected is recognised")
 
+        check(Tonight.elsewhereLabel([]) == nil && Tonight.elsewhereLabel(["T7", "T7"]) == "2 more on “T7”, which is not connected."
+              && Tonight.elsewhereLabel(["A", "B", "B"]) == "3 more on 2 disks that are not connected.", "videos on a disk that is not connected are mentioned")
         // Tonight
         check(Tonight.pointsPerMinute(longest: 10, width: 700) == 14, "short bars keep the full scale")
         check(Tonight.pointsPerMinute(longest: 100, width: 700) == 7, "long bars shrink to fit the width")

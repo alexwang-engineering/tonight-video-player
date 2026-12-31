@@ -170,9 +170,10 @@ final class RootView: NSView {
             if self.isPlaying { self.togglePlay() }   // pauses and saves the place
         }
 
-        NotificationCenter.default.addObserver(forName: ResumeStore.nextIsWaiting, object: nil, queue: .main) { [weak self] _ in
-            guard let self, !self.hasVideo, !self.isWaitingForDownload, !self.tonight.showsMessage else { return }
-            self.tonight.reload(entries: self.resume.entries())
+        NotificationCenter.default.addObserver(forName: ResumeStore.nextIsWaiting, object: nil, queue: .main) { [weak self] _ in self?.refreshTonight() }
+        // a disk plugged in or taken out: its videos come and go
+        for name in [NSWorkspace.didMountNotification, NSWorkspace.didUnmountNotification] {
+            NSWorkspace.shared.notificationCenter.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in self?.refreshTonight() }
         }
 
         showStart()
@@ -336,6 +337,11 @@ final class RootView: NSView {
     }
 
     // MARK: The start screen
+
+    private func refreshTonight() {
+        guard !hasVideo, !isWaitingForDownload, !tonight.showsMessage else { return }
+        tonight.reload(entries: resume.entries())
+    }
 
     /// Tonight: the unfinished videos as bars on a clock, or a message when something went wrong.
     /// Going back to this screen cancels any iCloud download we were waiting for, unless the

@@ -609,6 +609,13 @@ enum Tonight {
         count == 1 ? "1 video to finish" : "\(count) videos to finish"
     }
 
+    /// "2 more on “T7”, which is not connected."; `disks` has one name for each video.
+    static func elsewhereLabel(_ disks: [String]) -> String? {
+        guard let first = disks.first else { return nil }
+        let names = Set(disks)
+        return "\(disks.count) more on " + (names.count == 1 ? "“\(first)”, which is not connected." : "\(names.count) disks that are not connected.")
+    }
+
     /// Which of `count` rows are on screen when `fit` fit, scrolled down by `offset` rows.
     static func visibleRows(count: Int, fit: Int, offset: Int) -> Range<Int> {
         let fit = max(1, fit)
