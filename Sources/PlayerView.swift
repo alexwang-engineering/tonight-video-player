@@ -31,11 +31,18 @@ final class RootView: NSView {
     private var endObserver: NSObjectProtocol?
     private var idleTimer: Timer?
     private var noteTimer: Timer?
+    private var downloadTimer: Timer?
+    private var downloadQuery: NSMetadataQuery?
+    private var downloadObservers: [NSObjectProtocol] = []
+    private var waitingForDownload: URL?
+    private var downloadPercent: Double?
+    private var downloadGeneration = 0
     private var chromeShown = true
     private var isFullScreen = false
     private var videoSize = CGSize(width: 16, height: 9)
 
     var hasVideo: Bool { currentURL != nil }
+    var isWaitingForDownload: Bool { waitingForDownload != nil }
     private var isPlaying: Bool { player.timeControlStatus != .paused }
 
     override init(frame frameRect: NSRect) {
@@ -48,6 +55,9 @@ final class RootView: NSView {
     deinit {
         if let clockObserver { player.removeTimeObserver(clockObserver) }
         if let endObserver { NotificationCenter.default.removeObserver(endObserver) }
+        downloadTimer?.invalidate()
+        downloadQuery?.stop()
+        downloadObservers.forEach { NotificationCenter.default.removeObserver($0) }
     }
 
     // MARK: Building the window
@@ -144,6 +154,11 @@ final class RootView: NSView {
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
+        guard window != nil else {
+            // The window has gone, so nothing is waiting to play any more.
+            cancelDownloadWait()
+            return
+        }
         trackingAreas.forEach(removeTrackingArea)
         addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseMoved, .activeInKeyWindow, .inVisibleRect], owner: self, userInfo: nil))
         if !hasVideo { showStart() }
@@ -244,7 +259,10 @@ final class RootView: NSView {
     // MARK: The start screen
 
     /// Tonight: the unfinished videos as bars on a clock, or a message when something went wrong.
-    func showStart(message: (String, String)? = nil) {
+    /// Going back to this screen cancels any iCloud download we were waiting for, unless the
+    /// message is that download's own progress.
+    func showStart(message: (String, String)? = nil, keepingDownloadWait: Bool = false) {
+        if !keepingDownloadWait { cancelDownloadWait() }
         statusObservation = nil
         ambient.detach()
         player.replaceCurrentItem(with: nil)
@@ -305,6 +323,15 @@ final class RootView: NSView {
             return
         }
 
+        // Opening this video replaces whatever download was being waited for.
+        cancelDownloadWait()
+        // A video that is still only in iCloud looks readable but has no bytes on this Mac,
+        // so an AVPlayerItem made now would sit black until the download finished.
+        if ICloudDownload.isOnlyInICloud(url) {
+            waitForDownload(url)
+            return
+        }
+
         rememberPosition()
         nextUp.hide()
         currentURL = url
@@ -324,7 +351,10 @@ final class RootView: NSView {
         cues = []
         subtitleFile = nil
         renderSubtitle(nil)
-        if let sidecar = Subtitles.sidecars(for: url).first { useSubtitles(sidecar, announce: false) }
+        // A subtitle file still only in iCloud is skipped rather than downloaded here.
+        if let sidecar = Subtitles.sidecars(for: url).first(where: { !ICloudDownload.isOnlyInICloud($0) }) {
+            useSubtitles(sidecar, announce: false)
+        }
 
         // Light the window with the frame where this video stopped, before the first new frame arrives.
         let start = resume.position(for: url) ?? 0
@@ -351,6 +381,124 @@ final class RootView: NSView {
             self.tonight.isHidden = true
             self.sky.isHidden = true
         })
+    }
+
+    // MARK: Waiting for an iCloud download
+
+    /// Stays on the start screen while macOS downloads the video, then opens it as usual.
+    /// The file itself is never read to make the download happen.
+    private func waitForDownload(_ url: URL) {
+        rememberPosition()
+        nextUp.hide()
+        showStart(message: ("Downloading from iCloud",
+                            ICloudDownload.message(fileName: url.lastPathComponent, percentDownloaded: nil)))
+        do {
+            try FileManager.default.startDownloadingUbiquitousItem(at: url)
+        } catch {
+            showStart(message: ("This video could not be downloaded",
+                                "Check your internet connection and try again."))
+            return
+        }
+
+        downloadGeneration += 1
+        let generation = downloadGeneration
+        waitingForDownload = url
+        downloadPercent = nil
+        watchDownloadPercent(for: url, generation: generation)
+        downloadTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
+            self?.checkDownload(url, generation: generation)
+        }
+    }
+
+    /// Once a second: has the video arrived, or has the download failed?
+    private func checkDownload(_ url: URL, generation: Int) {
+        guard generation == downloadGeneration, waitingForDownload == url else { return }
+        var fresh = url
+        fresh.removeAllCachedResourceValues()
+        let values = try? fresh.resourceValues(forKeys: [.isUbiquitousItemKey,
+                                                           .ubiquitousItemDownloadingStatusKey,
+                                                           .ubiquitousItemDownloadingErrorKey,
+                                                           .ubiquitousItemIsDownloadingKey])
+        guard let values else {
+            // The file has gone from where it was, so there is nothing left to wait for.
+            if !FileManager.default.fileExists(atPath: url.path) {
+                cancelDownloadWait()
+                showStart(message: ("This video could not be downloaded",
+                                    "Check your internet connection and try again."))
+            }
+            return
+        }
+        switch ICloudDownload.state(isUbiquitousItem: values.isUbiquitousItem,
+                                    status: values.ubiquitousItemDownloadingStatus,
+                                    hasDownloadingError: values.ubiquitousItemDownloadingError != nil,
+                                    isDownloading: values.ubiquitousItemIsDownloading == true) {
+        case .waiting:
+            break
+        case .ready:
+            cancelDownloadWait()
+            loadVideo(url)
+        case .failed:
+            cancelDownloadWait()
+            showStart(message: ("This video could not be downloaded",
+                                "Check your internet connection and try again."))
+        }
+    }
+
+    /// The percentage, when macOS reports one. This is only for the words on screen:
+    /// whether the video has arrived is decided by `checkDownload`, so a file the
+    /// metadata query cannot see still opens, just without a percentage.
+    private func watchDownloadPercent(for url: URL, generation: Int) {
+        let query = NSMetadataQuery()
+        query.predicate = NSPredicate(format: "%K == %@", NSMetadataItemURLKey, url as NSURL)
+        query.searchScopes = [NSMetadataQueryUbiquitousDocumentsScope,
+                              NSMetadataQueryUbiquitousDataScope,
+                              NSMetadataQueryAccessibleUbiquitousExternalDocumentsScope]
+        query.notificationBatchingInterval = 1
+        query.operationQueue = .main
+        downloadQuery = query
+        for name in [NSNotification.Name.NSMetadataQueryDidFinishGathering, .NSMetadataQueryDidUpdate] {
+            let observer = NotificationCenter.default.addObserver(forName: name, object: query, queue: .main) { [weak self] _ in
+                self?.downloadPercentChanged(url: url, generation: generation)
+            }
+            downloadObservers.append(observer)
+        }
+        query.start()
+    }
+
+    private func downloadPercentChanged(url: URL, generation: Int) {
+        guard generation == downloadGeneration, waitingForDownload == url, let query = downloadQuery else { return }
+        query.disableUpdates()
+        defer { query.enableUpdates() }
+        let item = query.results.compactMap { $0 as? NSMetadataItem }.first { item in
+            guard let itemURL = item.value(forAttribute: NSMetadataItemURLKey) as? URL else { return false }
+            return itemURL.path == url.path
+                || itemURL.resolvingSymlinksInPath().path == url.resolvingSymlinksInPath().path
+        }
+        guard let percent = (item?.value(forAttribute: NSMetadataUbiquitousItemPercentDownloadedKey) as? NSNumber)?.doubleValue,
+              percent.isFinite else { return }
+        let shown = Int(min(100, max(0, percent)))
+        if let downloadPercent, Int(min(100, max(0, downloadPercent))) == shown {
+            self.downloadPercent = percent
+            return
+        }
+        downloadPercent = percent
+        showStart(message: ("Downloading from iCloud",
+                            ICloudDownload.message(fileName: url.lastPathComponent, percentDownloaded: percent)),
+                  keepingDownloadWait: true)
+    }
+
+    /// Stops waiting, so a download that finishes later never starts playing over
+    /// whatever the user has moved on to. macOS may still finish the download itself.
+    private func cancelDownloadWait() {
+        downloadGeneration += 1
+        downloadTimer?.invalidate()
+        downloadTimer = nil
+        downloadQuery?.stop()
+        downloadQuery = nil
+        downloadObservers.forEach { NotificationCenter.default.removeObserver($0) }
+        downloadObservers = []
+        waitingForDownload = nil
+        downloadPercent = nil
     }
 
     private func itemStatusChanged(_ item: AVPlayerItem) {
@@ -410,9 +558,9 @@ final class RootView: NSView {
         resume.save(position: player.currentTime().seconds, duration: item.duration.seconds, for: url)
     }
 
-    /// Back to Tonight.
+    /// Back to Tonight. Also gives up waiting for an iCloud download.
     @objc func closeVideo() {
-        guard hasVideo else { return }
+        guard hasVideo || isWaitingForDownload else { return }
         player.pause()
         rememberPosition()
         showStart()
@@ -457,6 +605,10 @@ final class RootView: NSView {
     }
 
     private func useSubtitles(_ file: URL, announce: Bool) {
+        guard !ICloudDownload.isOnlyInICloud(file) else {
+            note("“\(file.lastPathComponent)” is still in iCloud, so its subtitles were not opened.")
+            return
+        }
         guard let loaded = Subtitles.load(file) else {
             note("“\(file.lastPathComponent)” has no subtitles this player can read.")
             return

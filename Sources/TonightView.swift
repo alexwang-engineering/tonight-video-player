@@ -18,6 +18,12 @@ enum Thumbnails {
             completion(image)
             return
         }
+        // Making a frame from a video that is still only in iCloud would download the
+        // whole video just to draw this row, so an uncached row simply has no picture.
+        guard !ICloudDownload.isOnlyInICloud(URL(fileURLWithPath: path)) else {
+            completion(nil)
+            return
+        }
         let generator = AVAssetImageGenerator(asset: AVURLAsset(url: URL(fileURLWithPath: path)))
         generator.appliesPreferredTrackTransform = true
         generator.maximumSize = CGSize(width: 480, height: 270)
@@ -112,7 +118,9 @@ final class TonightRow: NSView {
             guard let self, let image else { return }
             self.picture.image = NSImage(cgImage: image, size: NSSize(width: image.width, height: image.height))
         }
-        if let next = Series.next(after: URL(fileURLWithPath: entry.path)) {
+        // The next video's length is only read when it is already on this Mac;
+        // asking AVFoundation about an iCloud-only file would download it.
+        if let next = Series.next(after: URL(fileURLWithPath: entry.path)), !ICloudDownload.isOnlyInICloud(next) {
             Task { [weak self] in
                 guard let duration = try? await AVURLAsset(url: next).load(.duration), duration.seconds.isFinite else { return }
                 await MainActor.run {
