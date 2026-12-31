@@ -566,7 +566,7 @@ final class NextUpPanel: NSVisualEffectView {
     required init?(coder: NSCoder) { fatalError("not used") }
 
     func show(next url: URL, seconds: Int) {
-        name.stringValue = url.deletingPathExtension().lastPathComponent
+        name.stringValue = displayName(url)
         secondsLeft = seconds
         countdown.stringValue = seconds > 0 ? "Starts in \(seconds) seconds" : "Press Play now when you are ready"
         isHidden = false

@@ -686,7 +686,7 @@ final class RootView: NSView {
         if let next = Series.next(after: url) {
             nextUp.show(next: next, seconds: Prefs.flag(Prefs.autoNext) ? 8 : 0)
             needsLayout = true
-            note("Finished \(url.deletingPathExtension().lastPathComponent)")
+            note("Finished \(displayName(url))")
         } else {
             note("Finished. Press Space to watch it again, or ⌘⌫ to go back to Tonight.")
         }
