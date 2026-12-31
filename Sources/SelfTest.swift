@@ -124,6 +124,7 @@ enum SelfTest {
         check(Series.startingPoint(in: folder, started: ["Show S01E2.mp4"]) == "Show S01E2.mp4", "a dropped folder carries on with the episode stopped part-way")
         check(Series.startingPoint(in: folder, started: []) == "Show S01E1.mp4", "otherwise a dropped folder starts at its first episode")
         check(Series.next(after: "Show S01E2.mp4", in: folder) == "Show S01E10.mp4", "episode 10 follows episode 2, not 1")
+        for sample in Series.chineseSamples() { check(sample.ok, sample.name) }
         check(Series.next(after: "Show S01E10.mp4", in: folder) == nil, "nothing after the last episode")
         check(Series.previous(before: "Show S01E10.mp4", in: folder) == "Show S01E2.mp4", "episode 2 comes before episode 10")
         check(Series.previous(before: "Show S01E1.mp4", in: folder) == nil, "nothing before the first episode")
