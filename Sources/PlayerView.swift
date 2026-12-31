@@ -45,6 +45,7 @@ final class RootView: NSView {
     private var clockObserver: Any?
     private var lastAutosave = Date.distantPast
     private var endObserver: NSObjectProtocol?
+    private var breakObserver: NSObjectProtocol?
     private var idleTimer: Timer?
     private var nowPlaying: NowPlaying?
     private var noteTimer: Timer?
@@ -77,6 +78,7 @@ final class RootView: NSView {
     deinit {
         if let clockObserver { player.removeTimeObserver(clockObserver) }
         if let endObserver { NotificationCenter.default.removeObserver(endObserver) }
+        if let breakObserver { NotificationCenter.default.removeObserver(breakObserver) }
         if let occlusionObserver { NotificationCenter.default.removeObserver(occlusionObserver) }
         downloadTimer?.invalidate()
         downloadQuery?.stop()
@@ -418,6 +420,10 @@ final class RootView: NSView {
         statusObservation = item.observe(\.status, options: [.new]) { [weak self] item, _ in
             DispatchQueue.main.async { self?.itemStatusChanged(item) }
         }
+        if let breakObserver { NotificationCenter.default.removeObserver(breakObserver) }
+        breakObserver = NotificationCenter.default.addObserver(forName: AVPlayerItem.failedToPlayToEndTimeNotification, object: item, queue: .main) { [weak self] _ in
+            self?.videoBrokeOff()
+        }
         if let endObserver { NotificationCenter.default.removeObserver(endObserver) }
         endObserver = NotificationCenter.default.addObserver(forName: AVPlayerItem.didPlayToEndTimeNotification, object: item, queue: .main) { [weak self] _ in
             self?.videoFinished()
@@ -633,6 +639,17 @@ final class RootView: NSView {
             self.note("macOS cannot show the picture in this file, so only the sound plays. Video in H.264 or HEVC works best.")
             self.noteTimer?.fireDate = Date().addingTimeInterval(12)   // a longer note, time to read it
         }
+    }
+
+    /// The file stopped being readable part-way: its disk was unplugged, or the rest of it is damaged.
+    private func videoBrokeOff() {
+        guard let url = currentURL else { return }
+        player.pause()
+        rememberPosition()
+        note(FileManager.default.fileExists(atPath: url.path)
+             ? "Playback stopped: the rest of this file cannot be read. Your place is kept."
+             : "Playback stopped: the disk with this video is no longer there. Your place is kept.")
+        noteTimer?.fireDate = Date().addingTimeInterval(12)   // time to read it
     }
 
     private func videoFinished() {
