@@ -119,7 +119,7 @@ struct ResumeStore {
     /// A position is worth keeping once the video has really started and has not nearly finished.
     static func isWorthKeeping(position: Double, duration: Double) -> Bool {
         guard position.isFinite, duration.isFinite, duration > 0 else { return false }
-        return position >= 5 && duration - position >= 15
+        return position >= 5 && duration - position >= 15 && !isInCredits(position: position, duration: duration)
     }
 
     /// Read entry by entry: one entry of the wrong shape (hand-edited, or from another version) is

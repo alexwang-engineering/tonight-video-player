@@ -76,6 +76,7 @@ enum SelfTest {
         check(Series.nextSeasonSample(), "the next season folder follows the last episode")
         check(!ResumeStore.isWorthKeeping(position: 595, duration: 600), "the very end is not remembered")
         check(ResumeStore.isWorthKeeping(position: 120, duration: 600), "the middle is remembered")
+        check(ResumeStore.creditsSample(), "stopping in the credits counts as finished")
 
         let store = ResumeStore(defaults: defaults)
         let film = URL(fileURLWithPath: "/tmp/film.mp4")
