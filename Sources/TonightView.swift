@@ -75,6 +75,7 @@ final class TonightRow: NSView {
     let entry: ResumeStore.Entry
     var onOpen: ((String) -> Void)?
     var onRemove: ((String) -> Void)?
+    var onWatched: ((String) -> Void)?
     /// Minutes of the next video in the folder, once its length is known.
     private(set) var nextMinutes: Double?
     private(set) var nextName: String?
@@ -127,7 +128,10 @@ final class TonightRow: NSView {
 
         let remove = NSMenuItem(title: "Remove from Tonight", action: #selector(removeSelf), keyEquivalent: "")
         remove.target = self
+        let watched = NSMenuItem(title: "Mark as Watched", action: #selector(watchedSelf), keyEquivalent: "")
+        watched.target = self
         menu = NSMenu()
+        menu?.addItem(watched)
         menu?.addItem(showInFinderItem())
         menu?.addItem(remove)
 
@@ -251,6 +255,7 @@ final class TonightRow: NSView {
         if rows.indices.contains(next) { window?.makeFirstResponder(rows[next]) }
     }
     override func accessibilityPerformPress() -> Bool { onOpen?(entry.path); return true }
+    @objc private func watchedSelf() { onWatched?(entry.path) }
     @objc private func removeSelf() { onRemove?(entry.path) }
 }
 
@@ -259,6 +264,7 @@ final class TonightRow: NSView {
 final class TonightView: NSView {
     var onOpen: ((String) -> Void)?
     var onRemove: ((String) -> Void)?
+    var onWatched: ((String) -> Void)?
     var onChoose: (() -> Void)?
     var onBack: (() -> Void)?
 
@@ -434,6 +440,7 @@ final class TonightView: NSView {
                 let row = TonightRow(entry: entry)
                 row.onOpen = { [weak self] in self?.onOpen?($0) }
                 row.onRemove = { [weak self] in self?.onRemove?($0) }
+                row.onWatched = { [weak self] in self?.onWatched?($0) }
                 addSubview(row)
                 return row
             }

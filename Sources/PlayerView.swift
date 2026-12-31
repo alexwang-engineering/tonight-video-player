@@ -102,6 +102,7 @@ final class RootView: NSView {
             guard let self else { return }
             self.resume.remove(path, undoManager: self.window?.undoManager) { [weak self] in self?.showStart() }
         }
+        tonight.onWatched = { [weak self] path in self?.watched(path) }
         tonight.onBack = { [weak self] in self?.closeVideo() }
         tonight.onChoose = { [weak self] in self?.openVideoPanel() }
 
@@ -375,6 +376,12 @@ final class RootView: NSView {
         field.show(nil, animated: false)
         chromeShown = true
         chromeViews.forEach { $0.alphaValue = 1 }
+    }
+
+    /// Seen to the end elsewhere: off the list, and the next episode waits in its place.
+    func watched(_ path: String) {
+        resume.remove(path, undoManager: window?.undoManager, named: "Mark as Watched") { [weak self] in self?.showStart() }
+        resume.waitForNext(after: URL(fileURLWithPath: path))
     }
 
     // MARK: Opening a video

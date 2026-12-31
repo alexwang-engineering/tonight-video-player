@@ -3,7 +3,7 @@ import AppKit
 extension ResumeStore {
     /// Removes a video from Tonight, and lets Edit › Undo (⌘Z) put it back with its place,
     /// in case the wrong row was removed.
-    func remove(_ path: String, undoManager: UndoManager?, refresh: @escaping () -> Void) {
+    func remove(_ path: String, undoManager: UndoManager?, named action: String = "Remove from Tonight", refresh: @escaping () -> Void) {
         let url = URL(fileURLWithPath: path)
         let entry = entries().first { $0.path == Self.key(url) || $0.path == path }
         forget(url)
@@ -14,7 +14,7 @@ extension ResumeStore {
             self.put(position: entry.position, duration: entry.duration, for: url, now: Date(timeIntervalSince1970: entry.savedAt))
             refresh()
         }
-        undoManager.setActionName("Remove from Tonight")
+        undoManager.setActionName(action)
     }
 
     /// The undo target: a long-lived object, since ResumeStore is a value.
