@@ -805,7 +805,10 @@ final class RootView: NSView {
         subtitleFile = file
         subtitleDelay = subtitleDelays.value(for: file).flatMap(Double.init) ?? 0
         renderSubtitle(Subtitles.cue(at: player.currentTime().seconds - subtitleDelay, in: cues)?.text)
-        if announce { note("Subtitles from \(file.lastPathComponent)") }
+        if announce {
+            embeddedSubtitlesOff()   // one set of subtitles at a time
+            note("Subtitles from \(file.lastPathComponent)")
+        }
         if announce, let currentURL {
             subtitleChoices.remember(file, for: currentURL)
             innerSubtitles.set(nil, for: Series.home(of: currentURL))
@@ -823,6 +826,7 @@ final class RootView: NSView {
 
     @objc func subtitlesOff() {
         subtitlesOffIn = currentURL?.deletingLastPathComponent()
+        embeddedSubtitlesOff()   // also ones turned on in the playback bar
         cues = []
         subtitleFile = nil
         renderSubtitle(nil)
