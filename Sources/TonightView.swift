@@ -106,7 +106,7 @@ final class TonightRow: NSView {
         picture.layer?.masksToBounds = true
         picture.layer?.backgroundColor = Palette.rgb(0xFFFFFF, 0.06).cgColor
         picture.layer?.contentsGravity = .resizeAspectFill
-        name.stringValue = URL(fileURLWithPath: entry.path).deletingPathExtension().lastPathComponent
+        name.stringValue = displayName(URL(fileURLWithPath: entry.path))
         name.font = Typeface.text(16, .semibold)
         name.textColor = Palette.ink
         name.lineBreakMode = .byTruncatingMiddle

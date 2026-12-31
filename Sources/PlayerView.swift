@@ -454,7 +454,7 @@ final class RootView: NSView {
             self.field.show(soft, animated: true)
         }
 
-        titleLabel.stringValue = url.deletingPathExtension().lastPathComponent
+        titleLabel.stringValue = displayName(url)
         infoLabel.stringValue = "Opening…"
         window?.title = url.lastPathComponent
         chromeViews.forEach { $0.isHidden = isFullScreen; $0.alphaValue = 1 }
