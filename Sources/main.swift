@@ -106,6 +106,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         playback.addItem(item("Slower", #selector(slower), "<", []))
         playback.addItem(.separator())
         playback.addItem(item("Next Video in Folder", #selector(playNextInFolder), arrow(NSRightArrowFunctionKey), [.command]))
+        playback.addItem(item("Previous Video in Folder", #selector(playPreviousInFolder), arrow(NSLeftArrowFunctionKey), [.command]))
         playback.addItem(item("Play Next Episode Automatically", #selector(toggleAutoNext), "", []))
         let sleepItem = NSMenuItem(title: "Sleep Timer", action: nil, keyEquivalent: "")
         let sleepMenu = NSMenu(title: "Sleep Timer")
@@ -177,6 +178,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         if let action = menuItem.action, playbackActions.contains(action) { return root?.hasVideo ?? false }
         switch menuItem.action {
         case #selector(playNextInFolder): return root?.hasNextInFolder ?? false
+        case #selector(playPreviousInFolder): return root?.hasPreviousInFolder ?? false
         case #selector(subtitlesOff):
             menuItem.state = root?.subtitleFile == nil ? .on : .off
             return root?.hasVideo ?? false
@@ -219,6 +221,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
     @objc private func chooseSleep(_ sender: NSMenuItem) { root?.setSleep(sender.tag) }
     @objc private func closeVideo() { root?.closeVideo() }
     @objc private func playNextInFolder() { root?.playNextInFolder() }
+    @objc private func playPreviousInFolder() { root?.playPreviousInFolder() }
     @objc private func toggleAutoNext() { Prefs.toggle(Prefs.autoNext) }
     @objc private func toggleRoomLight() { Prefs.toggle(Prefs.roomLight); root?.preferencesChanged() }
     @objc private func chooseSubtitles() { root?.chooseSubtitleFile() }
