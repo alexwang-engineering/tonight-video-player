@@ -132,6 +132,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         subtitles.addItem(item("Smaller Subtitles", #selector(smallerSubtitles), "-", [.command, .shift]))
         add(subtitles, to: main)
 
+        let audio = NSMenu(title: "Audio")
+        audio.delegate = self
+        add(audio, to: main)
+
         let view = NSMenu(title: "View")
         view.addItem(item("Fill the Window with the Picture's Light", #selector(toggleRoomLight), "", []))
         view.addItem(.separator())
@@ -154,6 +158,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
     }
 
     func menuNeedsUpdate(_ menu: NSMenu) {
+        if menu.title == "Audio" { fillAudio(menu); return }
         guard menu.title == "Open Recent" else { return }
         menu.removeAllItems()
         let paths = recent.paths.filter { FileManager.default.fileExists(atPath: $0) }
@@ -171,6 +176,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         }
         menu.addItem(.separator())
         menu.addItem(item("Clear Menu", #selector(clearRecent), "", []))
+    }
+
+    private func fillAudio(_ menu: NSMenu) {
+        menu.removeAllItems()
+        let choices = root?.audioChoices ?? []
+        if choices.isEmpty {
+            let none = NSMenuItem(title: root?.hasVideo == true ? "Only One Soundtrack" : "No Video Open", action: nil, keyEquivalent: "")
+            none.isEnabled = false
+            menu.addItem(none)
+            return
+        }
+        for (i, choice) in choices.enumerated() {
+            let entry = item(choice.name, #selector(chooseAudio(_:)), "", [])
+            entry.tag = i
+            entry.state = choice.playing ? .on : .off
+            menu.addItem(entry)
+        }
     }
 
     func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
@@ -225,6 +247,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
     @objc private func chooseSpeed(_ sender: NSMenuItem) { root?.setSpeed(Playback.speeds[sender.tag]) }
     @objc private func chooseSleep(_ sender: NSMenuItem) { root?.setSleep(sender.tag) }
     @objc private func closeVideo() { root?.closeVideo() }
+    @objc private func chooseAudio(_ sender: NSMenuItem) { root?.chooseAudio(sender.tag) }
     @objc private func playNextInFolder() { root?.playNextInFolder() }
     @objc private func playPreviousInFolder() { root?.playPreviousInFolder() }
     @objc private func toggleAutoNext() { Prefs.toggle(Prefs.autoNext) }
