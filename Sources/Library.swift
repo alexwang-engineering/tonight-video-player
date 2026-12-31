@@ -305,7 +305,7 @@ enum Series {
     static func previous(before url: URL) -> URL? {
         let folder = url.deletingLastPathComponent()
         guard let names = try? FileManager.default.contentsOfDirectory(atPath: folder.path),
-              let name = previous(before: url.lastPathComponent, in: names) else { return nil }
+              let name = previous(before: url.lastPathComponent, in: names) else { return previousSeason(before: url) }
         return folder.appendingPathComponent(name)
     }
 }

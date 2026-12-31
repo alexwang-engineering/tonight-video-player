@@ -4,7 +4,12 @@ extension Series {
     /// After the last episode in "Season 1", the first video in "Season 2", the next season folder
     /// beside it. Folders count as seasons when their names differ only in the number and say
     /// season ("Season 1", "S01", "Staffel 2", "第一季"), so "Trip 2019" does not lead into "Trip 2020".
-    static func nextSeason(after url: URL) -> URL? {
+    static func nextSeason(after url: URL) -> URL? { season(beside: url, step: 1) }
+
+    /// Before the first episode in "Season 2", the last video in "Season 1".
+    static func previousSeason(before url: URL) -> URL? { season(beside: url, step: -1) }
+
+    private static func season(beside url: URL, step: Int) -> URL? {
         let folder = url.deletingLastPathComponent()
         let parent = folder.deletingLastPathComponent()
         let current = folder.lastPathComponent
@@ -13,12 +18,12 @@ extension Series {
         let seasons = siblings.filter { isSeason($0) && template($0) == template(current) }
             .sorted { (number($0) ?? .max, $0) < (number($1) ?? .max, $1) }
         guard let index = seasons.firstIndex(of: current) else { return nil }
-        for name in seasons.dropFirst(index + 1) {
+        for name in step > 0 ? Array(seasons.dropFirst(index + 1)) : seasons.prefix(index).reversed() {
             let next = parent.appendingPathComponent(name, isDirectory: true)
             let videos = ((try? FileManager.default.contentsOfDirectory(atPath: next.path)) ?? [])
                 .filter(VideoKind.isVideoName)
-                .sorted { $0.localizedStandardCompare($1) == .orderedAscending }
-            if let first = videos.first { return next.appendingPathComponent(first) }
+                .sorted { orderKey($0).localizedStandardCompare(orderKey($1)) == .orderedAscending }
+            if let video = step > 0 ? videos.first : videos.last { return next.appendingPathComponent(video) }
         }
         return nil
     }
@@ -73,5 +78,7 @@ extension Series {
             && after("剧/第三季/1.mp4") == "第十季/1.mp4"
             && [("Season 10", 10), ("S02", 2), ("第十二季", 12), ("第二十季", 20), ("第九季", 9)].allSatisfy { number($0.0) == $0.1 }
             && after("Trips/Trip 2019/a.mp4") == nil
+            && previous(before: root.appendingPathComponent("Show/Season 2/E1.mp4"))?.pathComponents.suffix(2).joined(separator: "/") == "Season 1/E2.mp4"
+            && previous(before: root.appendingPathComponent("Show/Season 1/E1.mp4")) == nil
     }
 }
