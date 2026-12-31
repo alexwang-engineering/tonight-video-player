@@ -53,6 +53,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
 
     // MARK: Menus
 
+    /// Right-click on the Dock icon: carry on with an unfinished video without finding the window first.
+    func applicationDockMenu(_ sender: NSApplication) -> NSMenu? {
+        let menu = NSMenu()
+        for entry in ResumeStore.onDisk(ResumeStore().entries()).prefix(5) {
+            let url = URL(fileURLWithPath: entry.path)
+            let choice = item("\(displayName(url)) \u{2014} \(timeLeftLabel(position: entry.position, duration: entry.duration))", #selector(openRecent(_:)), "", [])
+            choice.representedObject = entry.path
+            menu.addItem(choice)
+        }
+        return menu
+    }
+
     private func item(_ title: String, _ action: Selector?, _ key: String = "", _ modifiers: NSEvent.ModifierFlags = [.command]) -> NSMenuItem {
         let item = NSMenuItem(title: title, action: action, keyEquivalent: key)
         item.keyEquivalentModifierMask = modifiers
