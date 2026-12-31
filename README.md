@@ -127,6 +127,8 @@ it after 8 seconds unless you press Not now (Return plays now, Esc stays) or
 go back in the video. It
 sits at the top right so it never covers the playback bar.
 **Playback → Play Next Episode Automatically** turns the countdown off.
+After the last episode in a season folder (`Season 1`, `S01`, `第一季`), the next
+one is the first episode of the next season folder beside it.
 
 ![At the end of Elephants Dream, a card at the top right: "Up next in this folder: Sintel. Starts in 5 seconds", with Play now and Not now](docs/screenshots/next-episode.jpg)
 
