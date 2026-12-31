@@ -33,6 +33,8 @@ final class RootView: NSView {
     private var cues: [SubtitleCue] = []
     private var currentCueText: String?
     private var subtitleDelay = 0.0
+    /// The soundtrack picked in a folder, by name, so the next episode starts in the same language.
+    private let audioLanguages = SubtitleChoices(name: "chosenAudio")
     /// How far each subtitle file was shifted, so it is in step the next time too.
     private let subtitleDelays = SubtitleChoices(name: "subtitleDelays")
     private var statusObservation: NSKeyValueObservation?
@@ -428,6 +430,7 @@ final class RootView: NSView {
             guard let self, self.player.currentItem === item else { return }
             self.audioGroup = group
             self.subtitleGroup = subtitles
+            self.carryOverTracks(from: url.deletingLastPathComponent())
         }
 
         cues = []
@@ -941,7 +944,18 @@ final class RootView: NSView {
     func chooseAudio(_ index: Int) {
         guard let group = audioGroup, group.options.indices.contains(index), let item = player.currentItem else { return }
         item.select(group.options[index], in: group)
-        note("Audio: \(Self.trackName(group.options[index], number: index + 1))")
+        let name = Self.trackName(group.options[index], number: index + 1)
+        if let currentURL { audioLanguages.set(name, for: currentURL.deletingLastPathComponent()) }
+        note("Audio: \(name)")
+    }
+
+    /// The language picked for another video in this folder, when this one has it too.
+    private func carryOverTracks(from folder: URL) {
+        guard let item = player.currentItem else { return }
+        if let group = audioGroup, let wanted = audioLanguages.value(for: folder),
+           let i = group.options.indices.first(where: { Self.trackName(group.options[$0], number: $0 + 1) == wanted }) {
+            item.select(group.options[i], in: group)
+        }
     }
 
     private static func trackName(_ option: AVMediaSelectionOption, number: Int) -> String {
