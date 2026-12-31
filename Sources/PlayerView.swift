@@ -35,6 +35,8 @@ final class RootView: NSView {
     private var subtitleDelay = 0.0
     /// The soundtrack picked in a folder, by name, so the next episode starts in the same language.
     private let audioLanguages = SubtitleChoices(name: "chosenAudio")
+    /// The same for the subtitles stored inside the videos.
+    private let innerSubtitles = SubtitleChoices(name: "chosenVideoSubtitles")
     /// How far each subtitle file was shifted, so it is in step the next time too.
     private let subtitleDelays = SubtitleChoices(name: "subtitleDelays")
     private var statusObservation: NSKeyValueObservation?
@@ -421,6 +423,7 @@ final class RootView: NSView {
             self?.videoFinished()
             self?.sleepAtEnd()
         }
+        player.appliesMediaSelectionCriteriaAutomatically = true
         player.replaceCurrentItem(with: item)
         audioGroup = nil
         subtitleGroup = nil
@@ -756,7 +759,10 @@ final class RootView: NSView {
         subtitleDelay = subtitleDelays.value(for: file).flatMap(Double.init) ?? 0
         renderSubtitle(Subtitles.cue(at: player.currentTime().seconds - subtitleDelay, in: cues)?.text)
         if announce { note("Subtitles from \(file.lastPathComponent)") }
-        if announce, let currentURL { subtitleChoices.remember(file, for: currentURL) }
+        if announce, let currentURL {
+            subtitleChoices.remember(file, for: currentURL)
+            innerSubtitles.set(nil, for: currentURL.deletingLastPathComponent())
+        }
     }
 
     @objc func chooseSubtitleFile() {
@@ -773,7 +779,10 @@ final class RootView: NSView {
         cues = []
         subtitleFile = nil
         renderSubtitle(nil)
-        if let currentURL { subtitleChoices.turnOff(for: currentURL) }
+        if let currentURL {
+            subtitleChoices.turnOff(for: currentURL)
+            innerSubtitles.set(nil, for: currentURL.deletingLastPathComponent())
+        }
         note("Subtitles off")
     }
 
@@ -956,6 +965,12 @@ final class RootView: NSView {
            let i = group.options.indices.first(where: { Self.trackName(group.options[$0], number: $0 + 1) == wanted }) {
             item.select(group.options[i], in: group)
         }
+        guard let currentURL, !subtitleChoices.isOff(for: currentURL), subtitleChoices.file(for: currentURL) == nil else { return }
+        let tracks = subtitleOptions
+        if let wanted = innerSubtitles.value(for: folder), let i = tracks.indices.first(where: { Self.trackName(tracks[$0], number: $0 + 1) == wanted }) {
+            player.appliesMediaSelectionCriteriaAutomatically = false   // or macOS picks its own language once the video is ready
+            showEmbeddedSubtitles(i)
+        }
     }
 
     private static func trackName(_ option: AVMediaSelectionOption, number: Int) -> String {
@@ -981,6 +996,16 @@ final class RootView: NSView {
 
     /// Shows one of them in this player's own subtitle style (so Bigger and Smaller work too).
     func chooseEmbeddedSubtitles(_ index: Int) {
+        guard let currentURL, subtitleOptions.indices.contains(index) else { return }
+        let name = Self.trackName(subtitleOptions[index], number: index + 1)
+        innerSubtitles.set(name, for: currentURL.deletingLastPathComponent())
+        subtitleChoices.remember(nil, for: currentURL)   // instead of a file picked before, or Off
+        subtitlesOffIn = nil
+        showEmbeddedSubtitles(index)
+        note("Subtitles: \(name)")
+    }
+
+    private func showEmbeddedSubtitles(_ index: Int) {
         let options = subtitleOptions
         guard let group = subtitleGroup, options.indices.contains(index), let item = player.currentItem else { return }
         cues = []
@@ -993,7 +1018,6 @@ final class RootView: NSView {
             item.add(output)
         }
         item.select(options[index], in: group)
-        note("Subtitles: \(Self.trackName(options[index], number: index + 1))")
     }
 
     private func embeddedSubtitlesOff() {
