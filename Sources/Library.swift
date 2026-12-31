@@ -75,6 +75,12 @@ enum Playback {
         return speeds.last { $0 < speed - 0.001 } ?? speeds[0]
     }
 
+    /// The speed picked for each series.
+    static let savedSpeeds = SubtitleChoices(name: "chosenSpeed")
+    static func savedSpeed(for url: URL) -> Float {
+        savedSpeeds.value(for: Series.home(of: url)).flatMap(Float.init).map { min(speeds[speeds.count - 1], max(speeds[0], $0)) } ?? 1
+    }
+
     static func speedLabel(_ speed: Float) -> String {
         speed == 1.0 ? "Normal" : String(format: "%g×", speed)
     }

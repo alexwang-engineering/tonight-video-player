@@ -36,7 +36,7 @@ final class RootView: NSView {
     /// The soundtrack picked in a folder, by name, so the next episode starts in the same language.
     private let audioLanguages = SubtitleChoices(name: "chosenAudio")
     /// And its speed, so a lecture series at 1.5× does not start slow, nor the next film fast.
-    private let speeds = SubtitleChoices(name: "chosenSpeed")
+    private let speeds = Playback.savedSpeeds
     /// The same for the subtitles stored inside the videos.
     private let innerSubtitles = SubtitleChoices(name: "chosenVideoSubtitles")
     /// How far each subtitle file was shifted, so it is in step the next time too.
@@ -429,7 +429,7 @@ final class RootView: NSView {
         nextUp.hide()
         currentURL = url
         jumps = JumpBack()
-        speed = speeds.value(for: Series.home(of: url)).flatMap(Float.init) ?? 1
+        speed = Playback.savedSpeed(for: url)
         player.defaultRate = speed
 
         let item = AVPlayerItem(url: url)

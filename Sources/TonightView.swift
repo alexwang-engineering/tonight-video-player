@@ -93,11 +93,14 @@ final class TonightRow: NSView {
     private var shortLabel: NSAttributedString?
     private var scale: CGFloat = 14
 
-    var minutesLeft: Double { max(0, entry.duration - entry.position) / 60 }
+    /// At the speed this series is watched at, so the clock time it ends is the real one.
+    var minutesLeft: Double { max(0, entry.duration - entry.position) / 60 / Double(speed) }
+    private let speed: Float
     var totalMinutes: Double { minutesLeft + (nextMinutes ?? 0) }
 
     init(entry: ResumeStore.Entry) {
         self.entry = entry
+        speed = Playback.savedSpeed(for: URL(fileURLWithPath: entry.path))
         super.init(frame: .zero)
         wantsLayer = true
 
@@ -154,7 +157,7 @@ final class TonightRow: NSView {
                 guard let duration = try? await AVURLAsset(url: next).load(.duration), duration.seconds.isFinite else { return }
                 await MainActor.run {
                     guard let self else { return }
-                    self.nextMinutes = duration.seconds / 60
+                    self.nextMinutes = duration.seconds / 60 / Double(self.speed)
                     self.nextName = next.deletingPathExtension().lastPathComponent
                     (self.superview as? TonightView)?.needsLayout = true
                     self.needsLayout = true
@@ -182,7 +185,7 @@ final class TonightRow: NSView {
         self.scale = scale
         let left = minutesLeft
         let ends = Tonight.clock(now.addingTimeInterval(left * 60))
-        let text = NSMutableAttributedString(string: timeLeftLabel(position: entry.position, duration: entry.duration),
+        let text = NSMutableAttributedString(string: timeLeftLabel(position: 0, duration: left * 60) + (speed == 1 ? "" : " at \(Playback.speedLabel(speed))"),
                                              attributes: [.font: Typeface.figures(14, .semibold), .foregroundColor: Palette.ink])
         let soft: [NSAttributedString.Key: Any] = [.font: Typeface.figures(14), .foregroundColor: Palette.softInk]
         text.append(NSAttributedString(string: " · ends \(ends)", attributes: soft))
