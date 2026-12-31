@@ -47,7 +47,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
     }
 
     func application(_ application: NSApplication, open urls: [URL]) {
-        guard let url = urls.first else { return }
+        guard let url = Series.firstVideo(of: urls) else { return }
         if let root { root.loadVideo(url) } else { pendingFile = url }
     }
 
