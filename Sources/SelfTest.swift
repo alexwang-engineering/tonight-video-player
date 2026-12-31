@@ -175,6 +175,12 @@ enum SelfTest {
         check(assCues.last?.text == "Later, with a comma", ".ass text may hold commas")
         check(Subtitles.parse(ass + "\nDialogue: 0,0:00:09.00,0:00:10.00,Default,,0,0,0,,{\\p1}m 0 0 l 100 0 100 50{\\p0}").count == 2, ".ass drawn shapes are not shown as text")
 
+        // Room light from videos filmed on a phone (stored sideways, shown upright)
+        check(AmbientSampler.orientation(of: .identity) == .up, "an ordinary video is sampled as it is")
+        check(AmbientSampler.orientation(of: CGAffineTransform(rotationAngle: .pi / 2)) == .right, "a quarter-turned video is sampled turned")
+        check(AmbientSampler.orientation(of: CGAffineTransform(rotationAngle: -.pi / 2)) == .left, "the other quarter turn too")
+        check(AmbientSampler.orientation(of: CGAffineTransform(rotationAngle: .pi)) == .down, "and upside down")
+
         // Tonight
         check(Tonight.pointsPerMinute(longest: 10, width: 700) == 14, "short bars keep the full scale")
         check(Tonight.pointsPerMinute(longest: 100, width: 700) == 7, "long bars shrink to fit the width")
