@@ -107,7 +107,7 @@ final class RootView: NSView {
         playerView.layer?.shadowRadius = 40
 
         subtitleText.alignment = .center
-        subtitleText.maximumNumberOfLines = 3
+        subtitleText.maximumNumberOfLines = 6   // two languages of two lines each, and a little over
         subtitleText.isHidden = true
 
         titleLabel.font = Typeface.text(15, .semibold)
