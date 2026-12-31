@@ -258,6 +258,8 @@ final class RootView: NSView {
     func preferencesChanged() {
         playingChanged()
         renderSubtitle(currentCueText)
+        tonight.needsLayout = true
+        tonight.needsDisplay = true
     }
 
     // MARK: Words around the picture fade while you watch

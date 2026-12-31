@@ -304,6 +304,11 @@ enum SelfTest {
         var london = Calendar(identifier: .gregorian)
         london.timeZone = TimeZone(identifier: "Europe/London")!
         let evening = london.date(from: DateComponents(year: 2026, month: 12, day: 13, hour: 21, minute: 37))!
+        // Bedtime
+        check(Tonight.bedtime(23 * 60, after: evening, calendar: london) == evening.addingTimeInterval(83 * 60), "bedtime is later this evening")
+        check(Tonight.bedtime(30, after: evening, calendar: london) == evening.addingTimeInterval(173 * 60), "a bedtime after midnight is tomorrow's")
+        check(Tonight.bedtime(-1, after: evening, calendar: london) == nil && Tonight.bedtime(21 * 60 + 30, after: evening, calendar: london) == nil, "no line when off or just past")
+        check(Tonight.bedtimes.first == -1 && Tonight.bedtimes.last == 120 && Tonight.bedtimes.contains(0), "bedtimes run past midnight")
         let marks = Tonight.halfHours(after: evening, within: 60, calendar: london).map { london.component(.minute, from: $0) }
         check(marks == [0, 30], "half-hour marks after 21:37 are 22:00 and 22:30")
         let onTheHour = london.date(from: DateComponents(year: 2026, month: 12, day: 13, hour: 22, minute: 0))!

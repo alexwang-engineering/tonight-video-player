@@ -355,6 +355,8 @@ final class TonightView: NSView {
         needsDisplay = true
     }
 
+    private var bedtime: Date? { Tonight.bedtime(UserDefaults.standard.integer(forKey: Prefs.bedtime), after: now) }
+
     private var fittingRows: Int {
         max(1, Int((bounds.height - chartTop - 30 - footerHeight) / TonightRow.height))
     }
@@ -388,6 +390,10 @@ final class TonightView: NSView {
         clockText.append(NSAttributedString(string: Tonight.clock(now), attributes: [.font: Typeface.figures(17, .semibold), .foregroundColor: Palette.now]))
         if showsChart {
             clockText.append(NSAttributedString(string: " · \(Tonight.countLabel(count))", attributes: [.font: Typeface.figures(17, .medium), .foregroundColor: Palette.softInk]))
+            if let bed = bedtime {
+                let fitting = entries.filter { ($0.duration - $0.position) / Double(Playback.savedSpeed(for: URL(fileURLWithPath: $0.path))) <= bed.timeIntervalSince(now) }.count
+                clockText.append(NSAttributedString(string: " · \(Tonight.fitLabel(fitting, of: count, bedtime: bed))", attributes: [.font: Typeface.figures(17, .medium), .foregroundColor: Palette.softInk]))
+            }
             let range = visibleRange
             if let more = Tonight.moreLabel(above: range.lowerBound, below: count - range.upperBound) {
                 clockText.append(NSAttributedString(string: " (\(more))", attributes: [.font: Typeface.figures(17, .medium), .foregroundColor: Palette.softInk]))
@@ -480,13 +486,15 @@ final class TonightView: NSView {
             NSRect(x: side, y: chartTop + 34 + CGFloat(index) * TonightRow.height, width: bounds.width - 2 * side, height: 1).fill()
         }
         let tickFont = Typeface.figures(13, .medium)
+        let bed = bedtime
         for mark in Tonight.halfHours(after: now, within: span) {
             let x = axisX + CGFloat(mark.timeIntervalSince(now) / 60) * currentScale
             guard x < bounds.width - side - 30 else { continue }
-            Palette.faint.setFill()
-            NSRect(x: x, y: top + 16, width: 1, height: bottom - top - 16).fill()
-            (Tonight.clock(mark) as NSString).draw(at: NSPoint(x: x + 7, y: top + 14),
-                                                   withAttributes: [.font: tickFont, .foregroundColor: Palette.softInk])
+            let isBedtime = bed.map { abs($0.timeIntervalSince(mark)) < 60 } ?? false
+            (isBedtime ? Palette.ink : Palette.faint).setFill()
+            NSRect(x: x, y: top + 16, width: isBedtime ? 2 : 1, height: bottom - top - 16).fill()
+            ((isBedtime ? "Bed " : "") + Tonight.clock(mark) as NSString).draw(at: NSPoint(x: x + 7, y: top + 14),
+                                                   withAttributes: [.font: tickFont, .foregroundColor: isBedtime ? Palette.ink : Palette.softInk])
         }
         Palette.now.setFill()
         NSRect(x: axisX, y: top, width: 2, height: bottom - top).fill()

@@ -550,9 +550,10 @@ enum Prefs {
     static let autoNext = "playNextAutomatically"
     static let subtitleScale = "subtitleScale"
     static let volume = "volume"
+    static let bedtime = "bedtime"
 
     static func register() {
-        UserDefaults.standard.register(defaults: [roomLight: true, autoNext: true, subtitleScale: 1.0, volume: 1.0])
+        UserDefaults.standard.register(defaults: [roomLight: true, autoNext: true, subtitleScale: 1.0, volume: 1.0, bedtime: -1])
     }
 
     static func flag(_ key: String) -> Bool { UserDefaults.standard.bool(forKey: key) }

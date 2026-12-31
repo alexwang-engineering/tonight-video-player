@@ -168,6 +168,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
 
         let view = NSMenu(title: "View")
         view.addItem(item("Fill the Window with the Picture's Light", #selector(toggleRoomLight), "", []))
+        let bedItem = NSMenuItem(title: "Bedtime", action: nil, keyEquivalent: "")
+        let bedMenu = NSMenu(title: "Bedtime")
+        for minutes in Tonight.bedtimes {
+            let entry = item(Tonight.bedtimeTitle(minutes), #selector(chooseBedtime(_:)), "", [])
+            entry.tag = minutes
+            bedMenu.addItem(entry)
+        }
+        bedItem.submenu = bedMenu
+        view.addItem(bedItem)
         view.addItem(.separator())
         view.addItem(NSMenuItem(title: "Enter Full Screen", action: #selector(NSWindow.toggleFullScreen(_:)), keyEquivalent: "f"))
         view.items.last?.keyEquivalentModifierMask = [.command, .control]
@@ -293,6 +302,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
             menuItem.state = Playback.speeds[menuItem.tag] == (root?.speed ?? 1) ? .on : .off
             return root?.hasVideo ?? false
         }
+        if menuItem.action == #selector(chooseBedtime(_:)) {
+            menuItem.state = menuItem.tag == UserDefaults.standard.integer(forKey: Prefs.bedtime) ? .on : .off
+        }
         if menuItem.action == #selector(copyFrame) { return root?.hasVideo ?? false }
         return true
     }
@@ -332,6 +344,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
     @objc private func playPreviousInFolder() { root?.playPreviousInFolder() }
     @objc private func toggleAutoNext() { Prefs.toggle(Prefs.autoNext) }
     @objc private func toggleRoomLight() { Prefs.toggle(Prefs.roomLight); root?.preferencesChanged() }
+    @objc private func chooseBedtime(_ sender: NSMenuItem) {
+        UserDefaults.standard.set(sender.tag, forKey: Prefs.bedtime)
+        root?.preferencesChanged()
+    }
     @objc private func chooseSubtitles() { root?.chooseSubtitleFile() }
     @objc private func chooseSidecar(_ sender: NSMenuItem) { root?.chooseSidecar(sender.tag) }
     @objc private func subtitlesOff() { root?.subtitlesOff() }
