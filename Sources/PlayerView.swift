@@ -744,6 +744,18 @@ final class RootView: NSView {
         note(Subtitles.delayLabel(subtitleDelay))
     }
 
+    /// The subtitle files that belong to this video ("Film.en.srt", "Film.zh.srt"), with the one showing marked.
+    var sidecarChoices: [(name: String, showing: Bool)] {
+        sidecars.map { ($0.lastPathComponent, $0.path == subtitleFile?.path) }
+    }
+
+    private var sidecars: [URL] { currentURL.map(Subtitles.sidecars(for:)) ?? [] }
+
+    func chooseSidecar(_ index: Int) {
+        let files = sidecars
+        if files.indices.contains(index) { useSubtitles(files[index], announce: true) }
+    }
+
     private func useSubtitles(_ file: URL, announce: Bool) {
         guard !ICloudDownload.isOnlyInICloud(file) else {
             note("“\(file.lastPathComponent)” is still in iCloud, so its subtitles were not opened.")
