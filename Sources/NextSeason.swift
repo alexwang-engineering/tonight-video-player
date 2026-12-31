@@ -28,6 +28,13 @@ extension Series {
         return nil
     }
 
+    /// The folder that choices for a whole series are kept under: its season folder's parent, so that
+    /// the soundtrack and speed picked in "Season 1" also hold in "Season 2"; else the video's own folder.
+    static func home(of url: URL) -> URL {
+        let folder = url.deletingLastPathComponent()
+        return isSeason(folder.lastPathComponent) ? folder.deletingLastPathComponent() : folder
+    }
+
     private static let numerals = Set("0123456789一二三四五六七八九十零两")
 
     /// The season number in a folder name: "Season 10" → 10, "第十二季" → 12. Sorting by it keeps

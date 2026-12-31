@@ -420,7 +420,7 @@ final class RootView: NSView {
         if sleepChoice < 0 { sleepChoice = 0 }   // "End of This Video" was about the one you left
         nextUp.hide()
         currentURL = url
-        speed = speeds.value(for: url.deletingLastPathComponent()).flatMap(Float.init) ?? 1
+        speed = speeds.value(for: Series.home(of: url)).flatMap(Float.init) ?? 1
         player.defaultRate = speed
 
         let item = AVPlayerItem(url: url)
@@ -447,7 +447,7 @@ final class RootView: NSView {
             guard let self, self.player.currentItem === item else { return }
             self.audioGroup = group
             self.subtitleGroup = subtitles
-            self.carryOverTracks(from: url.deletingLastPathComponent())
+            self.carryOverTracks(from: Series.home(of: url))
         }
 
         cues = []
@@ -798,7 +798,7 @@ final class RootView: NSView {
         if announce { note("Subtitles from \(file.lastPathComponent)") }
         if announce, let currentURL {
             subtitleChoices.remember(file, for: currentURL)
-            innerSubtitles.set(nil, for: currentURL.deletingLastPathComponent())
+            innerSubtitles.set(nil, for: Series.home(of: currentURL))
         }
     }
 
@@ -818,7 +818,7 @@ final class RootView: NSView {
         renderSubtitle(nil)
         if let currentURL {
             subtitleChoices.turnOff(for: currentURL)
-            innerSubtitles.set(nil, for: currentURL.deletingLastPathComponent())
+            innerSubtitles.set(nil, for: Series.home(of: currentURL))
         }
         note("Subtitles off")
     }
@@ -915,7 +915,7 @@ final class RootView: NSView {
 
     func setSpeed(_ newSpeed: Float) {
         speed = newSpeed
-        if let currentURL { speeds.set(newSpeed == 1 ? nil : String(newSpeed), for: currentURL.deletingLastPathComponent()) }
+        if let currentURL { speeds.set(newSpeed == 1 ? nil : String(newSpeed), for: Series.home(of: currentURL)) }
         // play() from the player's own controls uses defaultRate, so it keeps the chosen speed.
         player.defaultRate = newSpeed
         if player.rate != 0 { player.rate = newSpeed }
@@ -992,20 +992,20 @@ final class RootView: NSView {
         guard let group = audioGroup, group.options.indices.contains(index), let item = player.currentItem else { return }
         item.select(group.options[index], in: group)
         let name = Self.trackName(group.options[index], number: index + 1)
-        if let currentURL { audioLanguages.set(name, for: currentURL.deletingLastPathComponent()) }
+        if let currentURL { audioLanguages.set(name, for: Series.home(of: currentURL)) }
         note("Audio: \(name)")
     }
 
-    /// The language picked for another video in this folder, when this one has it too.
-    private func carryOverTracks(from folder: URL) {
+    /// The language picked for another video of this series, when this one has it too.
+    private func carryOverTracks(from series: URL) {
         guard let item = player.currentItem else { return }
-        if let group = audioGroup, let wanted = audioLanguages.value(for: folder),
+        if let group = audioGroup, let wanted = audioLanguages.value(for: series),
            let i = group.options.indices.first(where: { Self.trackName(group.options[$0], number: $0 + 1) == wanted }) {
             item.select(group.options[i], in: group)
         }
         guard let currentURL, !subtitleChoices.isOff(for: currentURL), subtitleChoices.file(for: currentURL) == nil else { return }
         let tracks = subtitleOptions
-        if let wanted = innerSubtitles.value(for: folder), let i = tracks.indices.first(where: { Self.trackName(tracks[$0], number: $0 + 1) == wanted }) {
+        if let wanted = innerSubtitles.value(for: series), let i = tracks.indices.first(where: { Self.trackName(tracks[$0], number: $0 + 1) == wanted }) {
             player.appliesMediaSelectionCriteriaAutomatically = false   // or macOS picks its own language once the video is ready
             showEmbeddedSubtitles(i)
         }
@@ -1036,7 +1036,7 @@ final class RootView: NSView {
     func chooseEmbeddedSubtitles(_ index: Int) {
         guard let currentURL, subtitleOptions.indices.contains(index) else { return }
         let name = Self.trackName(subtitleOptions[index], number: index + 1)
-        innerSubtitles.set(name, for: currentURL.deletingLastPathComponent())
+        innerSubtitles.set(name, for: Series.home(of: currentURL))
         subtitleChoices.remember(nil, for: currentURL)   // instead of a file picked before, or Off
         subtitlesOffIn = nil
         showEmbeddedSubtitles(index)
