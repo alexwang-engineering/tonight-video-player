@@ -488,12 +488,11 @@ enum Subtitles {
         let wanted = base.lowercased()
         let matching = names.filter { name in
             guard extensions.contains((name as NSString).pathExtension.lowercased()) else { return false }
-            let stem = (name as NSString).deletingPathExtension.lowercased()
-            return stem == wanted || stem.hasPrefix(wanted + ".")
+            return suffix(of: name, after: base) != nil
         }
         func rank(_ name: String) -> Int {
             let tag = String((name as NSString).deletingPathExtension.lowercased().dropFirst(wanted.count))
-            let parts = Set(tag.split(whereSeparator: { ".-_& ".contains($0) }).map(String.init))
+            let parts = Set(tag.split(whereSeparator: { ".-_& ()[]（）【】".contains($0) }).map(String.init))
             if parts.isEmpty { return languages.count * 2 }
             // a file in the script you read (简体 for zh-Hans) before one in the other script (繁體)
             for (i, language) in languages.enumerated() {

@@ -12,7 +12,7 @@ extension Subtitles {
         let folder = video.deletingLastPathComponent()
         let base = video.deletingPathExtension().lastPathComponent.lowercased()
         func isSubtitle(_ name: String) -> Bool { extensions.contains((name as NSString).pathExtension.lowercased()) }
-        func named(_ name: String) -> Bool { name.lowercased().hasPrefix(base) && isSubtitle(name) }
+        func named(_ name: String) -> Bool { isSubtitle(name) && suffix(of: name, after: base) != nil }
         // Downloads often name the subtitle after another release of the same episode
         // ("Show.S01E02.WEB.en.srt" for "Show.S01E02.1080p.mkv"): the episode tag still matches.
         let tag = episodeTag(base)

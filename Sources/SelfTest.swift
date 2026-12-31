@@ -267,6 +267,8 @@ enum SelfTest {
               && shown("/v/三体/第一集.mp4") == "三体 · 第一集" && shown("/v/Films/Alien 3.mp4") == "Alien 3", "a name that is only a number says of what")
 
         check(Subtitles.parse("1\n00:00:01,000 --> 00:00:02,000\nHello<br />there\\Nyou\n").first?.text == "Hello\nthere\nyou", "<br> and \\N in a subtitle start a new line")
+        check(["Film_zh.srt", "Film-en.srt", "Film (English).srt", "Film [简体].srt", "Film.srt", "Film.en.srt"].allSatisfy { Subtitles.suffix(of: $0, after: "Film") != nil }
+              && ["Film 2.srt", "Film_2.srt", "Film Noir.srt", "Films.srt"].allSatisfy { Subtitles.suffix(of: $0, after: "Film") == nil }, "a language after the name is this video's, another name is not")
         // Tonight
         check(Tonight.pointsPerMinute(longest: 10, width: 700) == 14, "short bars keep the full scale")
         check(Tonight.pointsPerMinute(longest: 100, width: 700) == 7, "long bars shrink to fit the width")
