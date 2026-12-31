@@ -119,6 +119,7 @@ final class TonightRow: NSView {
         let remove = NSMenuItem(title: "Remove from Tonight", action: #selector(removeSelf), keyEquivalent: "")
         remove.target = self
         menu = NSMenu()
+        menu?.addItem(showInFinderItem())
         menu?.addItem(remove)
 
         setAccessibilityElement(true)

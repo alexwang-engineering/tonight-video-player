@@ -36,6 +36,8 @@ enum SelfTest {
         check([":", "1:75", "-5", "a:10", "1:2:3:4", "", "1::2"].allSatisfy { GoToTime.seconds(from: $0) == nil }, "go to time refuses what is not a time")
         check(GoToTime.seconds(from: "１２：３０") == 750 && GoToTime.seconds(from: "　1：02：03　") == 3723, "go to time reads full-width digits and colons")
         check(formatTime(3723) == "1:02:03", "hours")
+        check(TonightRow.finderTarget("/System/Library/missing-\(UUID().uuidString)/a.mp4")?.path == "/System/Library"
+              && TonightRow.finderTarget("/System")?.path == "/System", "show in finder falls back to the nearest folder still there")
         check(formatTime(.nan) == "0:00", "not-a-number is shown as zero")
         check(FloatOnTop.level(true) == .floating && FloatOnTop.level(false) == .normal, "float on top uses the floating window level")
 
