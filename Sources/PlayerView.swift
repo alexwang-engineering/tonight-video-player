@@ -854,6 +854,15 @@ final class RootView: NSView {
         note("\(seconds < 0 ? "Back" : "Forward") to \(formatTime(target))")
     }
 
+    /// For a video that carried on somewhere in the middle when you wanted all of it.
+    @objc func startOver() {
+        guard hasVideo else { return }
+        nextUp.hide()
+        player.seek(to: .zero, toleranceBefore: .zero, toleranceAfter: .zero)
+        player.rate = speed
+        note("From the beginning")
+    }
+
     @objc func skipBack() { skip(by: -Playback.skipSeconds) }
     @objc func skipForward() { skip(by: Playback.skipSeconds) }
 

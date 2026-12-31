@@ -103,6 +103,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         playback.addItem(item("Play or Pause", #selector(togglePlay), " ", []))
         playback.addItem(item("Back 10 Seconds", #selector(skipBack), arrow(NSLeftArrowFunctionKey), []))
         playback.addItem(item("Forward 10 Seconds", #selector(skipForward), arrow(NSRightArrowFunctionKey), []))
+        playback.addItem(item("Start from the Beginning", #selector(startOver), arrow(NSHomeFunctionKey), []))
         playback.addItem(item("Next Frame", #selector(nextFrame), ".", []))
         playback.addItem(item("Previous Frame", #selector(previousFrame), ",", []))
         playback.addItem(.separator())
@@ -268,7 +269,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
             return (root?.hasVideo ?? false) || (root?.isWaitingForDownload ?? false) || (root?.showsMessage ?? false)
         }
         let playbackActions: [Selector] = [#selector(togglePlay), #selector(skipBack), #selector(skipForward),
-                                           #selector(chooseSubtitles), #selector(faster), #selector(slower),
+                                           #selector(chooseSubtitles), #selector(faster), #selector(slower), #selector(startOver),
                                            #selector(volumeUp), #selector(volumeDown)]
         if let action = menuItem.action, playbackActions.contains(action) { return root?.hasVideo ?? false }
         switch menuItem.action {
@@ -310,6 +311,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
     }
     @objc private func clearRecent() { recent.clear() }
     @objc private func togglePlay() { root?.togglePlay() }
+    @objc private func startOver() { root?.startOver() }
     @objc private func skipBack() { root?.skipBack() }
     @objc private func skipForward() { root?.skipForward() }
     @objc private func nextFrame() { root?.stepFrame(by: 1) }
