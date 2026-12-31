@@ -164,6 +164,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         windowMenu.addItem(floatOnTop.menuItem())
         add(windowMenu, to: main)
         NSApp.windowsMenu = windowMenu
+        GoToTime.install(in: main) { [weak self] in self?.root }
 
         NSApp.mainMenu = main
     }
