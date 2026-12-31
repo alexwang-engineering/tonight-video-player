@@ -35,6 +35,8 @@ final class RootView: NSView {
     private var subtitleDelay = 0.0
     /// The soundtrack picked in a folder, by name, so the next episode starts in the same language.
     private let audioLanguages = SubtitleChoices(name: "chosenAudio")
+    /// And its speed, so a lecture series at 1.5× does not start slow, nor the next film fast.
+    private let speeds = SubtitleChoices(name: "chosenSpeed")
     /// The same for the subtitles stored inside the videos.
     private let innerSubtitles = SubtitleChoices(name: "chosenVideoSubtitles")
     /// How far each subtitle file was shifted, so it is in step the next time too.
@@ -418,6 +420,8 @@ final class RootView: NSView {
         if sleepChoice < 0 { sleepChoice = 0 }   // "End of This Video" was about the one you left
         nextUp.hide()
         currentURL = url
+        speed = speeds.value(for: url.deletingLastPathComponent()).flatMap(Float.init) ?? 1
+        player.defaultRate = speed
 
         let item = AVPlayerItem(url: url)
         ambient.attach(to: item)
@@ -911,6 +915,7 @@ final class RootView: NSView {
 
     func setSpeed(_ newSpeed: Float) {
         speed = newSpeed
+        if let currentURL { speeds.set(newSpeed == 1 ? nil : String(newSpeed), for: currentURL.deletingLastPathComponent()) }
         // play() from the player's own controls uses defaultRate, so it keeps the chosen speed.
         player.defaultRate = newSpeed
         if player.rate != 0 { player.rate = newSpeed }

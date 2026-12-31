@@ -268,7 +268,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
             return (root?.hasVideo ?? false) || (root?.isWaitingForDownload ?? false) || (root?.showsMessage ?? false)
         }
         let playbackActions: [Selector] = [#selector(togglePlay), #selector(skipBack), #selector(skipForward),
-                                           #selector(chooseSubtitles),
+                                           #selector(chooseSubtitles), #selector(faster), #selector(slower),
                                            #selector(volumeUp), #selector(volumeDown)]
         if let action = menuItem.action, playbackActions.contains(action) { return root?.hasVideo ?? false }
         switch menuItem.action {
@@ -288,6 +288,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         }
         if menuItem.action == #selector(chooseSpeed(_:)) {
             menuItem.state = Playback.speeds[menuItem.tag] == (root?.speed ?? 1) ? .on : .off
+            return root?.hasVideo ?? false
         }
         if menuItem.action == #selector(copyFrame) { return root?.hasVideo ?? false }
         return true
