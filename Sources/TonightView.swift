@@ -260,6 +260,7 @@ final class TonightView: NSView {
     var onOpen: ((String) -> Void)?
     var onRemove: ((String) -> Void)?
     var onChoose: (() -> Void)?
+    var onBack: (() -> Void)?
 
     private let heading = NSTextField(labelWithString: "Tonight")
     private let clock = NSTextField(labelWithString: "")
@@ -268,6 +269,7 @@ final class TonightView: NSView {
     private let emptyTitle = NSTextField(labelWithString: "")
     private let emptyHint = NSTextField(wrappingLabelWithString: "")
     private let emptyButton = NSButton(title: "Open a video…", target: nil, action: nil)
+    private let backButton = NSButton(title: "Back to Tonight", target: nil, action: nil)
     private var rows: [TonightRow] = []
     private var entries: [ResumeStore.Entry] = []
     /// How many rows the list is scrolled down by, when there are more videos than fit.
@@ -295,6 +297,11 @@ final class TonightView: NSView {
             button.target = self
             button.action = #selector(choose)
         }
+        backButton.bezelStyle = .rounded
+        backButton.controlSize = .large
+        backButton.keyEquivalent = "\u{1b}"
+        backButton.target = self
+        backButton.action = #selector(back)
         emptyTitle.font = Typeface.serif(28)
         emptyTitle.textColor = Palette.ink
         emptyTitle.alignment = .center
@@ -302,7 +309,7 @@ final class TonightView: NSView {
         emptyHint.textColor = Palette.softInk
         emptyHint.alignment = .center
         emptyHint.maximumNumberOfLines = 3
-        for view in [heading, clock, footnote, openButton, emptyTitle, emptyHint, emptyButton] as [NSView] { addSubview(view) }
+        for view in [heading, clock, footnote, openButton, emptyTitle, emptyHint, emptyButton, backButton] as [NSView] { addSubview(view) }
     }
 
     required init?(coder: NSCoder) { fatalError("not used") }
@@ -384,6 +391,7 @@ final class TonightView: NSView {
         emptyTitle.isHidden = chart
         emptyHint.isHidden = chart
         emptyButton.isHidden = chart
+        backButton.isHidden = message == nil
 
         openButton.sizeToFit()
         openButton.frame.origin = NSPoint(x: bounds.width - side - openButton.frame.width, y: bounds.height - 28 - openButton.frame.height)
@@ -411,7 +419,10 @@ final class TonightView: NSView {
             y += emptyTitle.frame.height + 10
             emptyHint.frame = NSRect(x: (bounds.width - hintWidth) / 2, y: y, width: hintWidth, height: hintSize.height)
             y += hintSize.height + 22
-            emptyButton.frame.origin = NSPoint(x: (bounds.width - emptyButton.frame.width) / 2, y: y)
+            backButton.sizeToFit()
+            let pair = emptyButton.frame.width + (message == nil ? 0 : 10 + backButton.frame.width)
+            emptyButton.frame.origin = NSPoint(x: (bounds.width - pair) / 2, y: y)
+            backButton.frame.origin = NSPoint(x: emptyButton.frame.maxX + 10, y: y)
         }
     }
 
@@ -469,6 +480,7 @@ final class TonightView: NSView {
                                  withAttributes: [.font: Typeface.text(13, .semibold), .foregroundColor: Palette.now])
     }
 
+    @objc private func back() { onBack?() }
     @objc private func choose() { onChoose?() }
 }
 

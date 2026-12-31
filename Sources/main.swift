@@ -265,7 +265,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
     func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
         // Back to Tonight also works while an iCloud download is being waited for.
         if menuItem.action == #selector(closeVideo) {
-            return (root?.hasVideo ?? false) || (root?.isWaitingForDownload ?? false)
+            return (root?.hasVideo ?? false) || (root?.isWaitingForDownload ?? false) || (root?.showsMessage ?? false)
         }
         let playbackActions: [Selector] = [#selector(togglePlay), #selector(skipBack), #selector(skipForward),
                                            #selector(chooseSubtitles),

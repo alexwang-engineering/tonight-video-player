@@ -66,6 +66,8 @@ final class RootView: NSView {
 
     var hasVideo: Bool { currentURL != nil }
     var isWaitingForDownload: Bool { waitingForDownload != nil }
+    /// "This video could not be played", say, in place of the unfinished videos.
+    var showsMessage: Bool { !hasVideo && tonight.showsMessage }
     private var isPlaying: Bool { player.timeControlStatus != .paused }
 
     override init(frame frameRect: NSRect) {
@@ -97,6 +99,7 @@ final class RootView: NSView {
             guard let self else { return }
             self.resume.remove(path, undoManager: self.window?.undoManager) { [weak self] in self?.showStart() }
         }
+        tonight.onBack = { [weak self] in self?.closeVideo() }
         tonight.onChoose = { [weak self] in self?.openVideoPanel() }
 
         // the volume carries over between launches; KVO also catches the slider in the controls
@@ -697,7 +700,7 @@ final class RootView: NSView {
 
     /// Back to Tonight. Also gives up waiting for an iCloud download.
     @objc func closeVideo() {
-        guard hasVideo || isWaitingForDownload else { return }
+        guard hasVideo || isWaitingForDownload || showsMessage else { return }
         player.pause()
         endSleepFade()
         rememberPosition()
