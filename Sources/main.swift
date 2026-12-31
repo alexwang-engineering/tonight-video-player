@@ -184,6 +184,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         view.addItem(.separator())
         view.addItem(NSMenuItem(title: "Enter Full Screen", action: #selector(NSWindow.toggleFullScreen(_:)), keyEquivalent: "f"))
         view.items.last?.keyEquivalentModifierMask = [.command, .control]
+        // F alone too, as in other players
+        let plainKey = NSMenuItem(title: "Enter Full Screen", action: #selector(NSWindow.toggleFullScreen(_:)), keyEquivalent: "f")
+        plainKey.keyEquivalentModifierMask = []
+        plainKey.isHidden = true
+        plainKey.allowsKeyEquivalentWhenHidden = true
+        view.addItem(plainKey)
         add(view, to: main)
 
         let windowMenu = NSMenu(title: "Window")
