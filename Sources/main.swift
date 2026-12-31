@@ -171,6 +171,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         GoToTime.install(in: main) { [weak self] in self?.root }
 
         NSApp.mainMenu = main
+        MuteItem.install(in: main) { [weak self] in self?.root }
     }
 
     private func add(_ menu: NSMenu, to main: NSMenu) {
