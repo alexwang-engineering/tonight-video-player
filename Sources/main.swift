@@ -103,6 +103,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         playback.addItem(item("Play or Pause", #selector(togglePlay), " ", []))
         playback.addItem(item("Back 10 Seconds", #selector(skipBack), arrow(NSLeftArrowFunctionKey), []))
         playback.addItem(item("Forward 10 Seconds", #selector(skipForward), arrow(NSRightArrowFunctionKey), []))
+        playback.addItem(item("Back 1 Minute", #selector(skipBackMinute), arrow(NSLeftArrowFunctionKey), [.shift]))
+        playback.addItem(item("Forward 1 Minute", #selector(skipForwardMinute), arrow(NSRightArrowFunctionKey), [.shift]))
         playback.addItem(item("Start from the Beginning", #selector(startOver), arrow(NSHomeFunctionKey), []))
         playback.addItem(item("Back to Before the Jump", #selector(backToBeforeJump), "j", [.command, .shift]))
         playback.addItem(item("Next Frame", #selector(nextFrame), ".", []))
@@ -281,6 +283,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         }
         let playbackActions: [Selector] = [#selector(togglePlay), #selector(skipBack), #selector(skipForward),
                                            #selector(chooseSubtitles), #selector(faster), #selector(slower), #selector(startOver),
+                                           #selector(skipBackMinute), #selector(skipForwardMinute),
                                            #selector(volumeUp), #selector(volumeDown)]
         if let action = menuItem.action, playbackActions.contains(action) { return root?.hasVideo ?? false }
         switch menuItem.action {
@@ -327,6 +330,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
     @objc private func clearRecent() { recent.clear() }
     @objc private func togglePlay() { root?.togglePlay() }
     @objc private func backToBeforeJump() { root?.backToBeforeJump() }
+    @objc private func skipBackMinute() { root?.skip(by: -60) }
+    @objc private func skipForwardMinute() { root?.skip(by: 60) }
     @objc private func startOver() { root?.startOver() }
     @objc private func skipBack() { root?.skipBack() }
     @objc private func skipForward() { root?.skipForward() }
