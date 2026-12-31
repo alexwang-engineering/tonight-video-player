@@ -144,6 +144,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         subtitles.addItem(item("Choose Subtitle File…", #selector(chooseSubtitles), "s", [.command, .shift]))
         subtitles.addItem(item("Subtitles Off", #selector(subtitlesOff), "", []))
         subtitles.addItem(.separator())
+        subtitles.addItem(item("Play the Last Line Again", #selector(repeatLine), "r", []))
         subtitles.addItem(item("Show Subtitles Earlier", #selector(subtitlesEarlier), "[", [.command]))
         subtitles.addItem(item("Show Subtitles Later", #selector(subtitlesLater), "]", [.command]))
         subtitles.addItem(.separator())
@@ -289,7 +290,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         case #selector(subtitlesOff):
             menuItem.state = root?.subtitleFile == nil ? .on : .off
             return root?.hasVideo ?? false
-        case #selector(subtitlesEarlier), #selector(subtitlesLater): return root?.canShiftSubtitles ?? false
+        case #selector(subtitlesEarlier), #selector(subtitlesLater), #selector(repeatLine): return root?.canShiftSubtitles ?? false
         case #selector(toggleRoomLight): menuItem.state = Prefs.flag(Prefs.roomLight) ? .on : .off
         case #selector(nextFrame), #selector(previousFrame): return root?.canStepFrames ?? false
         case #selector(toggleAutoNext): menuItem.state = Prefs.flag(Prefs.autoNext) ? .on : .off
@@ -351,6 +352,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
     @objc private func chooseSubtitles() { root?.chooseSubtitleFile() }
     @objc private func chooseSidecar(_ sender: NSMenuItem) { root?.chooseSidecar(sender.tag) }
     @objc private func subtitlesOff() { root?.subtitlesOff() }
+    @objc private func repeatLine() { root?.repeatLine() }
     @objc private func subtitlesEarlier() { root?.shiftSubtitles(later: false) }
     @objc private func subtitlesLater() { root?.shiftSubtitles(later: true) }
     @objc private func biggerSubtitles() { root?.changeSubtitleSize(by: 0.1) }

@@ -788,6 +788,14 @@ final class RootView: NSView {
         note(Subtitles.delayLabel(subtitleDelay))
     }
 
+    /// What did they say? Plays the last subtitle line again.
+    func repeatLine() {
+        guard hasVideo, let start = Subtitles.lineStart(before: player.currentTime().seconds - subtitleDelay, in: cues) else { return }
+        nextUp.hide()
+        player.seek(to: CMTime(seconds: max(0, start + subtitleDelay), preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
+        player.rate = speed
+    }
+
     /// The subtitle files that belong to this video ("Film.en.srt", "Film.zh.srt"), with the one showing marked.
     var sidecarChoices: [(name: String, showing: Bool)] {
         sidecars.map { ($0.lastPathComponent, $0.path == subtitleFile?.path) }

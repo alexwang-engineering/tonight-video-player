@@ -451,6 +451,12 @@ enum Subtitles {
         return String(format: "Subtitles %.1f s %@", abs(delay), delay > 0 ? "later" : "earlier")
     }
 
+    /// Where the line just heard starts; within a second of its start, the line before, so asking
+    /// again goes back one more.
+    static func lineStart(before time: Double, in cues: [SubtitleCue]) -> Double? {
+        cues.last { $0.start < time - 1 }?.start
+    }
+
     /// The cue showing at a moment, if any.
     static func cue(at time: Double, in cues: [SubtitleCue]) -> SubtitleCue? {
         // Bilingual subtitles are often two cues with the same start: both show. A cue that only

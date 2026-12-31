@@ -298,6 +298,8 @@ enum SelfTest {
 
         check(Tonight.elsewhereLabel([]) == nil && Tonight.elsewhereLabel(["T7", "T7"]) == "2 more on “T7”, which is not connected."
               && Tonight.elsewhereLabel(["A", "B", "B"]) == "3 more on 2 disks that are not connected.", "videos on a disk that is not connected are mentioned")
+        let lines = [SubtitleCue(start: 10, end: 12, text: "a"), SubtitleCue(start: 20, end: 22, text: "b")]
+        check(Subtitles.lineStart(before: 24, in: lines) == 20 && Subtitles.lineStart(before: 20.4, in: lines) == 10 && Subtitles.lineStart(before: 5, in: lines) == nil, "the last line again, then the one before")
         // Tonight
         check(Tonight.pointsPerMinute(longest: 10, width: 700) == 14, "short bars keep the full scale")
         check(Tonight.pointsPerMinute(longest: 100, width: 700) == 7, "long bars shrink to fit the width")
