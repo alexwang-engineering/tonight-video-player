@@ -101,7 +101,8 @@ final class RootView: NSView {
 
         // the volume carries over between launches; KVO also catches the slider in the controls
         player.volume = Playback.startVolume(saved: UserDefaults.standard.double(forKey: Prefs.volume))
-        volumeObservation = player.observe(\.volume, options: [.new]) { player, _ in
+        volumeObservation = player.observe(\.volume, options: [.new]) { [weak self] player, _ in
+            guard self?.volumeBeforeFade == nil else { return }   // the sleep timer turning it down is not your choice
             UserDefaults.standard.set(Double(player.volume), forKey: Prefs.volume)
         }
         playerView.player = player
