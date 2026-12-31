@@ -20,6 +20,50 @@ enum VideoKind {
     }
 }
 
+/// A video that lives in iCloud but is not on this Mac yet ("Optimise Mac Storage").
+/// Opening one must wait for the download instead of handing AVPlayer a file with no bytes in it.
+enum ICloudDownload {
+    enum State: Equatable {
+        case ready
+        case waiting
+        case failed
+    }
+
+    /// Only in iCloud: a ubiquitous item with no local copy. A `.downloaded` item has a
+    /// local copy (perhaps not the newest), so it can play; so can an ordinary file.
+    static func isOnlyInICloud(isUbiquitousItem: Bool?, status: URLUbiquitousItemDownloadingStatus?) -> Bool {
+        isUbiquitousItem == true && status == .notDownloaded
+    }
+
+    /// The same question for a real file. This reads the file's metadata, never its contents,
+    /// so it does not start a download by itself.
+    static func isOnlyInICloud(_ url: URL) -> Bool {
+        var url = url
+        url.removeAllCachedResourceValues()
+        guard let values = try? url.resourceValues(forKeys: [.isUbiquitousItemKey, .ubiquitousItemDownloadingStatusKey]) else {
+            return false
+        }
+        return isOnlyInICloud(isUbiquitousItem: values.isUbiquitousItem, status: values.ubiquitousItemDownloadingStatus)
+    }
+
+    /// Where a download we are waiting for has got to. Once a local copy exists an old
+    /// error no longer matters; while there is still no copy, an error means it failed.
+    /// A missing status mid-download is treated as still waiting, not as ready to play.
+    static func state(isUbiquitousItem: Bool?, status: URLUbiquitousItemDownloadingStatus?,
+                      hasDownloadingError: Bool, isDownloading: Bool = false) -> State {
+        guard isUbiquitousItem == true, status != .current, status != .downloaded else { return .ready }
+        // An error left over from an earlier attempt does not end a download that is running.
+        return hasDownloadingError && !isDownloading ? .failed : .waiting
+    }
+
+    /// "“Film.mp4”", or "“Film.mp4” · 42% downloaded" when macOS reports a percentage.
+    static func message(fileName: String, percentDownloaded: Double?) -> String {
+        guard let percentDownloaded, percentDownloaded.isFinite else { return "“\(fileName)”" }
+        let percent = Int(min(100, max(0, percentDownloaded)))
+        return "“\(fileName)” · \(percent)% downloaded"
+    }
+}
+
 enum Playback {
     static let speeds: [Float] = [0.5, 0.75, 1.0, 1.25, 1.5, 2.0]
     static let skipSeconds: Double = 10
@@ -476,7 +520,10 @@ enum Subtitles {
     }
 
     static func load(_ url: URL) -> [SubtitleCue]? {
-        guard let data = try? Data(contentsOf: url), let text = decode(data) else { return nil }
+        // Never read a subtitle file that is still only in iCloud: that would download
+        // it on whichever thread called this, usually the main one.
+        guard !ICloudDownload.isOnlyInICloud(url),
+              let data = try? Data(contentsOf: url), let text = decode(data) else { return nil }
         let cues = parse(separatingCues(text))
         return cues.isEmpty ? nil : cues
     }

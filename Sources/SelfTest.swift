@@ -134,6 +134,41 @@ enum SelfTest {
         check(Series.previous(before: "Show S01E10.mp4", in: folder) == "Show S01E2.mp4", "episode 2 comes before episode 10")
         check(Series.previous(before: "Show S01E1.mp4", in: folder) == nil, "nothing before the first episode")
 
+        // iCloud downloads
+        check(ICloudDownload.isOnlyInICloud(isUbiquitousItem: true, status: .notDownloaded),
+              "a video only in iCloud is recognised")
+        check(!ICloudDownload.isOnlyInICloud(isUbiquitousItem: true, status: .current),
+              "a downloaded iCloud video can play")
+        check(!ICloudDownload.isOnlyInICloud(isUbiquitousItem: true, status: .downloaded),
+              "a local copy of an iCloud video can play")
+        check(!ICloudDownload.isOnlyInICloud(isUbiquitousItem: false, status: .notDownloaded),
+              "an ordinary file is not treated as iCloud-only")
+        check(!ICloudDownload.isOnlyInICloud(isUbiquitousItem: nil, status: nil),
+              "a file with no iCloud status is not treated as iCloud-only")
+        check(ICloudDownload.state(isUbiquitousItem: true, status: .notDownloaded, hasDownloadingError: false) == .waiting,
+              "waiting while an iCloud video downloads")
+        check(ICloudDownload.state(isUbiquitousItem: true, status: nil, hasDownloadingError: false) == .waiting,
+              "still waiting when the status is briefly missing")
+        check(ICloudDownload.state(isUbiquitousItem: true, status: .notDownloaded, hasDownloadingError: true) == .failed,
+              "a download error with no local copy is a failure")
+        check(ICloudDownload.state(isUbiquitousItem: true, status: .current, hasDownloadingError: true) == .ready,
+              "an old error does not block a downloaded video")
+        check(ICloudDownload.state(isUbiquitousItem: true, status: .notDownloaded,
+                                   hasDownloadingError: true, isDownloading: true) == .waiting,
+              "an old error does not end a download that is running")
+        check(ICloudDownload.state(isUbiquitousItem: false, status: nil, hasDownloadingError: false) == .ready,
+              "an ordinary file is ready at once")
+        check(ICloudDownload.message(fileName: "Film.mp4", percentDownloaded: nil) == "“Film.mp4”",
+              "download message without a percentage is just the file name")
+        check(ICloudDownload.message(fileName: "Film.mp4", percentDownloaded: 42.9) == "“Film.mp4” · 42% downloaded",
+              "download message shows the percentage")
+        check(ICloudDownload.message(fileName: "Film.mp4", percentDownloaded: -3) == "“Film.mp4” · 0% downloaded",
+              "download percentage stops at zero")
+        check(ICloudDownload.message(fileName: "Film.mp4", percentDownloaded: 140) == "“Film.mp4” · 100% downloaded",
+              "download percentage stops at a hundred")
+        check(ICloudDownload.message(fileName: "Film.mp4", percentDownloaded: .nan) == "“Film.mp4”",
+              "a not-a-number percentage is left out")
+
         // Subtitles
         let srt = "1\r\n00:00:01,000 --> 00:00:03,500\r\n<i>Hello</i> there\r\n\r\n2\r\n00:00:04,000 --> 00:00:05,000\r\nSecond line\r\nand more\r\n"
         let cues = Subtitles.parse(srt)
