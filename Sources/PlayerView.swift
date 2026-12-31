@@ -470,7 +470,7 @@ final class RootView: NSView {
         if let next = Series.next(after: url) { loadVideo(next) } else { note("This is the last video in its folder.") }
     }
 
-    var hasNextInFolder: Bool { currentURL.flatMap(Series.next(after:)) != nil }
+    var hasNextInFolder: Bool { currentURL.flatMap { Series.nextForMenu(after: $0) } != nil }
 
     @objc func playPreviousInFolder() {
         guard let url = currentURL else { return }
