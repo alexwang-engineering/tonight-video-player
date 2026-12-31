@@ -171,6 +171,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
 
         let view = NSMenu(title: "View")
         view.addItem(item("Fill the Window with the Picture's Light", #selector(toggleRoomLight), "", []))
+        view.addItem(item("Crop to Fill the Full Screen", #selector(toggleFill), "", []))
         let bedItem = NSMenuItem(title: "Bedtime", action: nil, keyEquivalent: "")
         let bedMenu = NSMenu(title: "Bedtime")
         for minutes in Tonight.bedtimes {
@@ -296,6 +297,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         case #selector(subtitlesEarlier), #selector(subtitlesLater), #selector(repeatLine): return root?.canShiftSubtitles ?? false
         case #selector(toggleRoomLight): menuItem.state = Prefs.flag(Prefs.roomLight) ? .on : .off
         case #selector(nextFrame), #selector(previousFrame): return root?.canStepFrames ?? false
+        case #selector(toggleFill): menuItem.state = Prefs.flag(Prefs.fillScreen) ? .on : .off
         case #selector(toggleAutoNext): menuItem.state = Prefs.flag(Prefs.autoNext) ? .on : .off
         default: break
         }
@@ -349,6 +351,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
     @objc private func playNextInFolder() { root?.playNextInFolder() }
     @objc private func playPreviousInFolder() { root?.playPreviousInFolder() }
     @objc private func toggleAutoNext() { Prefs.toggle(Prefs.autoNext) }
+    @objc private func toggleFill() { Prefs.toggle(Prefs.fillScreen); root?.preferencesChanged() }
     @objc private func toggleRoomLight() { Prefs.toggle(Prefs.roomLight); root?.preferencesChanged() }
     @objc private func chooseBedtime(_ sender: NSMenuItem) {
         UserDefaults.standard.set(sender.tag, forKey: Prefs.bedtime)

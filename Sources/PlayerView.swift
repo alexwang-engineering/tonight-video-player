@@ -195,7 +195,9 @@ final class RootView: NSView {
         let bottom: CGFloat = isFullScreen ? 0 : 40
         let sides: CGFloat = isFullScreen ? 0 : 40
         let room = NSRect(x: sides, y: top, width: bounds.width - 2 * sides, height: bounds.height - top - bottom)
-        playerView.frame = AVMakeRect(aspectRatio: videoSize, insideRect: room).integral
+        let fills = isFullScreen && Prefs.flag(Prefs.fillScreen)   // a wide film without its black bars
+        playerView.videoGravity = fills ? .resizeAspectFill : .resizeAspect
+        playerView.frame = fills ? bounds : AVMakeRect(aspectRatio: videoSize, insideRect: room).integral
 
         titleLabel.frame = NSRect(x: 90, y: 12, width: bounds.width - 180, height: 20)
         infoLabel.frame = NSRect(x: 90, y: 34, width: bounds.width - 180, height: 18)
@@ -258,6 +260,7 @@ final class RootView: NSView {
     func preferencesChanged() {
         playingChanged()
         renderSubtitle(currentCueText)
+        needsLayout = true
         tonight.needsLayout = true
         tonight.needsDisplay = true
     }

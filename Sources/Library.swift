@@ -557,6 +557,7 @@ enum Prefs {
     static let subtitleScale = "subtitleScale"
     static let volume = "volume"
     static let bedtime = "bedtime"
+    static let fillScreen = "fillFullScreen"
 
     static func register() {
         UserDefaults.standard.register(defaults: [roomLight: true, autoNext: true, subtitleScale: 1.0, volume: 1.0, bedtime: -1])
