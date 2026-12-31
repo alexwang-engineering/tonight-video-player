@@ -40,6 +40,9 @@ final class RootView: NSView {
     private var noteTimer: Timer?
     private var occlusionObserver: NSObjectProtocol?
     private var chromeShown = true
+    /// The folder Subtitles Off was chosen in, so its next episode doesn't switch them on again
+    /// by itself. A video from another folder gets its subtitles as usual.
+    private var subtitlesOffIn: URL?
     private var isFullScreen = false
     private var videoSize = CGSize(width: 16, height: 9)
 
@@ -363,7 +366,7 @@ final class RootView: NSView {
         cues = []
         subtitleFile = nil
         renderSubtitle(nil)
-        if let sidecar = Subtitles.sidecars(for: url).first { useSubtitles(sidecar, announce: false) }
+        if subtitlesOffIn != url.deletingLastPathComponent(), let sidecar = Subtitles.sidecars(for: url).first { useSubtitles(sidecar, announce: false) }
 
         // Light the window with the frame where this video stopped, before the first new frame arrives.
         let start = resume.position(for: url) ?? 0
@@ -521,6 +524,7 @@ final class RootView: NSView {
             note("“\(file.lastPathComponent)” has no subtitles this player can read.")
             return
         }
+        if announce { subtitlesOffIn = nil }   // only a file you chose turns them back on, not one picked for you
         cues = loaded
         subtitleFile = file
         subtitleDelay = 0
@@ -538,6 +542,7 @@ final class RootView: NSView {
     }
 
     @objc func subtitlesOff() {
+        subtitlesOffIn = currentURL?.deletingLastPathComponent()
         cues = []
         subtitleFile = nil
         renderSubtitle(nil)
