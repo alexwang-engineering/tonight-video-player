@@ -181,13 +181,19 @@ struct ResumeStore {
     }
 
     func save(position: Double, duration: Double, for url: URL, now: Date = Date()) {
+        if Self.isWorthKeeping(position: position, duration: duration) {
+            put(position: position, duration: duration, for: url, now: now)
+        } else if position < 5, self.position(for: url) == 0 {
+            return   // the next episode, only glanced at: it goes on waiting
+        } else {
+            forget(url)
+        }
+    }
+
+    func put(position: Double, duration: Double, for url: URL, now: Date) {
         var entries = table
         entries[url.path] = nil
-        if Self.isWorthKeeping(position: position, duration: duration) {
-            entries[Self.key(url)] = ["position": position, "duration": duration, "savedAt": now.timeIntervalSince1970]
-        } else {
-            entries[Self.key(url)] = nil
-        }
+        entries[Self.key(url)] = ["position": position, "duration": duration, "savedAt": now.timeIntervalSince1970]
         if entries.count > Self.limit {
             let oldestFirst = entries.sorted { ($0.value["savedAt"] ?? 0) < ($1.value["savedAt"] ?? 0) }
             for (path, _) in oldestFirst.prefix(entries.count - Self.limit) { entries[path] = nil }

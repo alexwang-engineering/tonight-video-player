@@ -111,7 +111,7 @@ final class TonightRow: NSView {
         name.textColor = Palette.ink
         name.lineBreakMode = .byTruncatingMiddle
         name.toolTip = name.stringValue   // long names are cut in the middle; the whole name on hover
-        stopped.stringValue = "Stopped at \(formatTime(entry.position))"
+        stopped.stringValue = entry.position > 0 ? "Stopped at \(formatTime(entry.position))" : "Next episode"
         stopped.font = Typeface.figures(13)
         stopped.textColor = Palette.softInk
         bar.wantsLayer = true
@@ -138,7 +138,8 @@ final class TonightRow: NSView {
         }])
         refreshStyle()
 
-        Thumbnails.load(path: entry.path, position: entry.position) { [weak self] image in
+        // not started yet: a frame from a little way in, as the first one is often black
+        Thumbnails.load(path: entry.path, position: entry.position > 0 ? entry.position : entry.duration * 0.1) { [weak self] image in
             guard let self, let image else { return }
             self.picture.image = NSImage(cgImage: image, size: NSSize(width: image.width, height: image.height))
         }
@@ -339,6 +340,7 @@ final class TonightView: NSView {
         max(1, Int((bounds.height - chartTop - 30 - footerHeight) / TonightRow.height))
     }
 
+    var showsMessage: Bool { message != nil }
     private var showsChart: Bool { message == nil && !entries.isEmpty }
 
     private var visibleRange: Range<Int> { Tonight.visibleRows(count: entries.count, fit: fittingRows, offset: firstRow) }

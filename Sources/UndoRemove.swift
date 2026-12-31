@@ -11,7 +11,7 @@ extension ResumeStore {
         refresh()
         guard let entry, let undoManager else { return }
         undoManager.registerUndo(withTarget: Undo.shared) { _ in
-            self.save(position: entry.position, duration: entry.duration, for: url, now: Date(timeIntervalSince1970: entry.savedAt))
+            self.put(position: entry.position, duration: entry.duration, for: url, now: Date(timeIntervalSince1970: entry.savedAt))
             refresh()
         }
         undoManager.setActionName("Remove from Tonight")

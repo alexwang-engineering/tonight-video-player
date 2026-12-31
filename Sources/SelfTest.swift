@@ -247,6 +247,20 @@ enum SelfTest {
         check(AmbientSampler.orientation(of: CGAffineTransform(rotationAngle: -.pi / 2)) == .left, "the other quarter turn too")
         check(AmbientSampler.orientation(of: CGAffineTransform(rotationAngle: .pi)) == .down, "and upside down")
 
+        // The next episode waits on Tonight
+        let waiting = ResumeStore(defaults: MemoryDefaults.make()), second = URL(fileURLWithPath: "/tmp/Show S01E02.mp4")
+        waiting.wait(for: second, duration: 60)
+        check(waiting.entries().isEmpty, "a short clip does not wait on Tonight")
+        waiting.wait(for: second, duration: 2400)
+        waiting.save(position: 2, duration: 2400, for: second)
+        check(waiting.position(for: second) == 0, "the next episode waits on Tonight, also when only glanced at")
+        waiting.save(position: 300, duration: 2400, for: second)
+        waiting.wait(for: second, duration: 2400)
+        check(waiting.position(for: second) == 300, "a video already started keeps its place")
+        func same(_ a: String, _ b: String) -> Bool { Series.isSameSeries(URL(fileURLWithPath: a), URL(fileURLWithPath: b)) }
+        check(same("/v/Show S01E01 - Pilot.mp4", "/v/Show S01E02 - Two.mp4") && same("/v/01 Pilot.mp4", "/v/02 Two.mp4") && same("/v/第一集.mp4", "/v/第二集.mp4")
+              && !same("/v/Holiday.mp4", "/v/Lecture 2.mp4") && !same("/v/Alien 3.mp4", "/v/Blade 2.mp4"), "only a file that continues this one waits")
+
         // Tonight
         check(Tonight.pointsPerMinute(longest: 10, width: 700) == 14, "short bars keep the full scale")
         check(Tonight.pointsPerMinute(longest: 100, width: 700) == 7, "long bars shrink to fit the width")

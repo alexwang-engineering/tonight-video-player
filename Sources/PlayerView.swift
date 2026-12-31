@@ -154,6 +154,11 @@ final class RootView: NSView {
             if self.isPlaying { self.togglePlay() }   // pauses and saves the place
         }
 
+        NotificationCenter.default.addObserver(forName: ResumeStore.nextIsWaiting, object: nil, queue: .main) { [weak self] _ in
+            guard let self, !self.hasVideo, !self.isWaitingForDownload, !self.tonight.showsMessage else { return }
+            self.tonight.reload(entries: self.resume.entries())
+        }
+
         showStart()
         nowPlaying = NowPlaying(player: player, root: self)
     }
@@ -587,9 +592,9 @@ final class RootView: NSView {
             let size = item.presentationSize
             if size.width > 0, size.height > 0 { videoSize = size; needsLayout = true }
             var message = ""
-            if let position = resume.position(for: url), item.duration.seconds.isFinite, !ResumeStore.isWorthKeeping(position: position, duration: item.duration.seconds) {
+            if let position = resume.position(for: url), position > 0, item.duration.seconds.isFinite, !ResumeStore.isWorthKeeping(position: position, duration: item.duration.seconds) {
                 resume.forget(url)   // the file is now shorter than where you stopped (a new cut, a re-download): start at the beginning
-            } else if let position = resume.position(for: url) {
+            } else if let position = resume.position(for: url), position > 0 {
                 // Exact, so a file with few key frames does not jump far past where you stopped.
                 player.seek(to: CMTime(seconds: resume.startPoint(position, for: url), preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
                 message = "Carried on from \(formatTime(position))"
@@ -626,6 +631,7 @@ final class RootView: NSView {
         guard let url = currentURL else { return }
         resume.forget(url)
         Thumbnails.forget(path: ResumeStore.key(url))
+        resume.waitForNext(after: url)
         if let next = Series.next(after: url) {
             nextUp.show(next: next, seconds: Prefs.flag(Prefs.autoNext) ? 8 : 0)
             needsLayout = true
@@ -657,7 +663,10 @@ final class RootView: NSView {
     /// Saves where the current video is, so it can carry on from there next time.
     func rememberPosition() {
         guard let url = currentURL, let item = player.currentItem, item.status == .readyToPlay else { return }
-        resume.save(position: player.currentTime().seconds, duration: item.duration.seconds, for: url)
+        let position = player.currentTime().seconds, duration = item.duration.seconds
+        resume.save(position: position, duration: duration, for: url)
+        // stopped in the credits: watched, so the next episode is what is left
+        if position >= 5, duration.isFinite, !ResumeStore.isWorthKeeping(position: position, duration: duration) { resume.waitForNext(after: url) }
     }
 
     /// Back to Tonight. Also gives up waiting for an iCloud download.
