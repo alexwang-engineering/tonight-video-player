@@ -127,6 +127,12 @@ final class RootView: NSView {
             // an indefinite time (around a seek or a new item) would trap in tick's Int(_:)
             if time.seconds.isFinite { self?.tick(time.seconds) }
         }
+        // The player's clock stands still while paused, but "ends 21:46" moves on with the real one.
+        let pausedClock = Timer.scheduledTimer(withTimeInterval: 10, repeats: true) { [weak self] _ in
+            guard let self, self.hasVideo, !self.isPlaying else { return }
+            self.updateInfo()
+        }
+        pausedClock.tolerance = 2
         playingObservation = player.observe(\.timeControlStatus, options: [.new]) { [weak self] _, _ in
             DispatchQueue.main.async { self?.playingChanged() }
         }
