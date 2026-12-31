@@ -29,6 +29,7 @@ final class RootView: NSView {
     private var volumeBeforeFade: Float?
     private var cues: [SubtitleCue] = []
     private var currentCueText: String?
+    private var subtitleDelay = 0.0
     private var statusObservation: NSKeyValueObservation?
     private var playingObservation: NSKeyValueObservation?
     private var volumeObservation: NSKeyValueObservation?
@@ -463,7 +464,7 @@ final class RootView: NSView {
     private func tick(_ seconds: Double) {
         sleepTick()
         if !cues.isEmpty {
-            let text = Subtitles.cue(at: seconds, in: cues)?.text
+            let text = Subtitles.cue(at: seconds - subtitleDelay, in: cues)?.text
             if text != currentCueText { renderSubtitle(text) }
         }
         if Int(seconds * 10) % 10 == 0 { updateInfo() }
@@ -504,6 +505,17 @@ final class RootView: NSView {
         subtitleText.isHidden = false
     }
 
+    /// Moves every subtitle a tenth of a second later or earlier, for files that are out of step.
+    /// Only subtitles read from a file can be shifted (the timing of ones inside the video is the video's).
+    var canShiftSubtitles: Bool { !cues.isEmpty }
+
+    func shiftSubtitles(later: Bool) {
+        guard canShiftSubtitles else { return }
+        subtitleDelay = Subtitles.steppedDelay(subtitleDelay, later: later)
+        renderSubtitle(Subtitles.cue(at: player.currentTime().seconds - subtitleDelay, in: cues)?.text)
+        note(Subtitles.delayLabel(subtitleDelay))
+    }
+
     private func useSubtitles(_ file: URL, announce: Bool) {
         guard let loaded = Subtitles.load(file) else {
             note("“\(file.lastPathComponent)” has no subtitles this player can read.")
@@ -511,6 +523,7 @@ final class RootView: NSView {
         }
         cues = loaded
         subtitleFile = file
+        subtitleDelay = 0
         renderSubtitle(Subtitles.cue(at: player.currentTime().seconds, in: cues)?.text)
         if announce { note("Subtitles from \(file.lastPathComponent)") }
     }
