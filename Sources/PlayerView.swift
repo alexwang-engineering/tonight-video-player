@@ -46,6 +46,7 @@ final class RootView: NSView {
     private var volumeObservation: NSKeyValueObservation?
     private var clockObserver: Any?
     private var lastAutosave = Date.distantPast
+    private var jumps = JumpBack()
     private var endObserver: NSObjectProtocol?
     private var breakObserver: NSObjectProtocol?
     private var idleTimer: Timer?
@@ -420,6 +421,7 @@ final class RootView: NSView {
         if sleepChoice < 0 { sleepChoice = 0 }   // "End of This Video" was about the one you left
         nextUp.hide()
         currentURL = url
+        jumps = JumpBack()
         speed = speeds.value(for: Series.home(of: url)).flatMap(Float.init) ?? 1
         player.defaultRate = speed
 
@@ -715,6 +717,7 @@ final class RootView: NSView {
 
     private func tick(_ seconds: Double) {
         sleepTick()
+        jumps.tick(seconds)
         if !cues.isEmpty {
             let text = Subtitles.cue(at: seconds - subtitleDelay, in: cues)?.text
             if text != currentCueText { renderSubtitle(text) }
@@ -861,6 +864,15 @@ final class RootView: NSView {
         player.seek(to: .zero, toleranceBefore: .zero, toleranceAfter: .zero)
         player.rate = speed
         note("From the beginning")
+    }
+
+    var canGoBackToBeforeJump: Bool { hasVideo && jumps.origin != nil }
+
+    @objc func backToBeforeJump() {
+        guard hasVideo, let target = jumps.takeBack(from: player.currentTime().seconds) else { return }
+        nextUp.hide()
+        player.seek(to: CMTime(seconds: target, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
+        note("Back at \(formatTime(target))")
     }
 
     @objc func skipBack() { skip(by: -Playback.skipSeconds) }

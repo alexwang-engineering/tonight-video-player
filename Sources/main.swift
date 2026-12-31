@@ -104,6 +104,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         playback.addItem(item("Back 10 Seconds", #selector(skipBack), arrow(NSLeftArrowFunctionKey), []))
         playback.addItem(item("Forward 10 Seconds", #selector(skipForward), arrow(NSRightArrowFunctionKey), []))
         playback.addItem(item("Start from the Beginning", #selector(startOver), arrow(NSHomeFunctionKey), []))
+        playback.addItem(item("Back to Before the Jump", #selector(backToBeforeJump), "j", [.command, .shift]))
         playback.addItem(item("Next Frame", #selector(nextFrame), ".", []))
         playback.addItem(item("Previous Frame", #selector(previousFrame), ",", []))
         playback.addItem(.separator())
@@ -273,6 +274,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
                                            #selector(volumeUp), #selector(volumeDown)]
         if let action = menuItem.action, playbackActions.contains(action) { return root?.hasVideo ?? false }
         switch menuItem.action {
+        case #selector(backToBeforeJump): return root?.canGoBackToBeforeJump ?? false
         case #selector(playNextInFolder): return root?.hasNextInFolder ?? false
         case #selector(playPreviousInFolder): return root?.hasPreviousInFolder ?? false
         case #selector(subtitlesOff):
@@ -311,6 +313,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
     }
     @objc private func clearRecent() { recent.clear() }
     @objc private func togglePlay() { root?.togglePlay() }
+    @objc private func backToBeforeJump() { root?.backToBeforeJump() }
     @objc private func startOver() { root?.startOver() }
     @objc private func skipBack() { root?.skipBack() }
     @objc private func skipForward() { root?.skipForward() }

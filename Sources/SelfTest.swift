@@ -270,6 +270,18 @@ enum SelfTest {
         check(["Film_zh.srt", "Film-en.srt", "Film (English).srt", "Film [简体].srt", "Film.srt", "Film.en.srt"].allSatisfy { Subtitles.suffix(of: $0, after: "Film") != nil }
               && ["Film 2.srt", "Film_2.srt", "Film Noir.srt", "Films.srt"].allSatisfy { Subtitles.suffix(of: $0, after: "Film") == nil }, "a language after the name is this video's, another name is not")
         check(Series.firstVideo(of: ["Ep 10.mp4", "a.txt", "Ep 2.mp4"].map { URL(fileURLWithPath: "/tmp/" + $0) })?.lastPathComponent == "Ep 2.mp4", "several videos opened together start at the first")
+        var jumps = JumpBack()
+        let start = Date(timeIntervalSince1970: 0)
+        jumps.tick(0, now: start); jumps.tick(600, now: start)
+        check(jumps.origin == nil, "carrying on from the saved place is not a jump")
+        var early = JumpBack()
+        early.tick(0, now: start); early.tick(60, now: start); early.tick(200, now: start.addingTimeInterval(1))
+        check(early.origin == 60, "a jump soon after opening can be taken back")
+        jumps.tick(600.1, now: start.addingTimeInterval(10)); jumps.tick(900, now: start.addingTimeInterval(11)); jumps.tick(1500, now: start.addingTimeInterval(12))
+        check(jumps.origin == 600.1, "a drag along the scrubber goes back to where it began")
+        check(jumps.takeBack(from: 1500, now: start.addingTimeInterval(20)) == 600.1 && jumps.origin == 1500, "going back can itself be taken back")
+        jumps.tick(610, now: start.addingTimeInterval(21))
+        check(jumps.origin == 1500, "a ten-second skip is not a jump")
         // Tonight
         check(Tonight.pointsPerMinute(longest: 10, width: 700) == 14, "short bars keep the full scale")
         check(Tonight.pointsPerMinute(longest: 100, width: 700) == 7, "long bars shrink to fit the width")
