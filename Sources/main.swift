@@ -47,11 +47,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
     }
 
     func application(_ application: NSApplication, open urls: [URL]) {
-        guard let url = urls.first else { return }
+        guard let url = Series.firstVideo(of: urls) else { return }
         if let root { root.loadVideo(url) } else { pendingFile = url }
     }
 
     // MARK: Menus
+
+    /// Right-click on the Dock icon: carry on with an unfinished video without finding the window first.
+    func applicationDockMenu(_ sender: NSApplication) -> NSMenu? {
+        let menu = NSMenu()
+        for entry in ResumeStore.onDisk(ResumeStore().entries()).prefix(5) {
+            let url = URL(fileURLWithPath: entry.path)
+            let choice = item("\(displayName(url)) \u{2014} \(timeLeftLabel(position: entry.position, duration: entry.duration))", #selector(openRecent(_:)), "", [])
+            choice.representedObject = entry.path
+            menu.addItem(choice)
+        }
+        return menu
+    }
 
     private func item(_ title: String, _ action: Selector?, _ key: String = "", _ modifiers: NSEvent.ModifierFlags = [.command]) -> NSMenuItem {
         let item = NSMenuItem(title: title, action: action, keyEquivalent: key)
@@ -87,6 +99,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         recentMenu.delegate = self
         recentItem.submenu = recentMenu
         file.addItem(recentItem)
+        file.addItem(item("Show in Finder", #selector(showInFinder), "r", [.command, .shift]))
         file.addItem(item("Back to Tonight", #selector(closeVideo), "\u{8}"))
         file.addItem(.separator())
         file.addItem(NSMenuItem(title: "Close Window", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w"))
@@ -103,6 +116,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         playback.addItem(item("Play or Pause", #selector(togglePlay), " ", []))
         playback.addItem(item("Back 10 Seconds", #selector(skipBack), arrow(NSLeftArrowFunctionKey), []))
         playback.addItem(item("Forward 10 Seconds", #selector(skipForward), arrow(NSRightArrowFunctionKey), []))
+        playback.addItem(item("Back 1 Minute", #selector(skipBackMinute), arrow(NSLeftArrowFunctionKey), [.shift]))
+        playback.addItem(item("Forward 1 Minute", #selector(skipForwardMinute), arrow(NSRightArrowFunctionKey), [.shift]))
+        playback.addItem(item("Start from the Beginning", #selector(startOver), arrow(NSHomeFunctionKey), []))
+        playback.addItem(item("Back to Before the Jump", #selector(backToBeforeJump), "j", [.command, .shift]))
         playback.addItem(item("Next Frame", #selector(nextFrame), ".", []))
         playback.addItem(item("Previous Frame", #selector(previousFrame), ",", []))
         playback.addItem(.separator())
@@ -142,12 +159,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         subtitles.addItem(item("Choose Subtitle File…", #selector(chooseSubtitles), "s", [.command, .shift]))
         subtitles.addItem(item("Subtitles Off", #selector(subtitlesOff), "", []))
         subtitles.addItem(.separator())
+        subtitles.addItem(item("Play the Last Line Again", #selector(repeatLine), "r", []))
         subtitles.addItem(item("Show Subtitles Earlier", #selector(subtitlesEarlier), "[", [.command]))
         subtitles.addItem(item("Show Subtitles Later", #selector(subtitlesLater), "]", [.command]))
+        subtitles.addItem(item("Show Subtitles as Timed in the File", #selector(resetShift), "", []))
         subtitles.addItem(.separator())
+        subtitles.addItem(item("Hide Sound Descriptions", #selector(toggleSounds), "", []))
         subtitles.addItem(item("Bigger Subtitles", #selector(biggerSubtitles), "+", [.command, .shift]))
         subtitles.addItem(item("Smaller Subtitles", #selector(smallerSubtitles), "-", [.command, .shift]))
         subtitles.addItem(.separator())
+        let besideItem = NSMenuItem(title: "Subtitle Files for This Video", action: nil, keyEquivalent: "")
+        let beside = NSMenu(title: "Subtitle Files for This Video")
+        beside.delegate = self
+        besideItem.submenu = beside
+        subtitles.addItem(besideItem)
         let embeddedItem = NSMenuItem(title: "Subtitles in the Video", action: nil, keyEquivalent: "")
         let embedded = NSMenu(title: "Subtitles in the Video")
         embedded.delegate = self
@@ -161,9 +186,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
 
         let view = NSMenu(title: "View")
         view.addItem(item("Fill the Window with the Picture's Light", #selector(toggleRoomLight), "", []))
+        view.addItem(item("Crop to Fill the Full Screen", #selector(toggleFill), "", []))
+        let bedItem = NSMenuItem(title: "Bedtime", action: nil, keyEquivalent: "")
+        let bedMenu = NSMenu(title: "Bedtime")
+        for minutes in Tonight.bedtimes {
+            let entry = item(Tonight.bedtimeTitle(minutes), #selector(chooseBedtime(_:)), "", [])
+            entry.tag = minutes
+            bedMenu.addItem(entry)
+        }
+        bedItem.submenu = bedMenu
+        view.addItem(bedItem)
         view.addItem(.separator())
         view.addItem(NSMenuItem(title: "Enter Full Screen", action: #selector(NSWindow.toggleFullScreen(_:)), keyEquivalent: "f"))
         view.items.last?.keyEquivalentModifierMask = [.command, .control]
+        // F alone too, as in other players
+        let plainKey = NSMenuItem(title: "Enter Full Screen", action: #selector(NSWindow.toggleFullScreen(_:)), keyEquivalent: "f")
+        plainKey.keyEquivalentModifierMask = []
+        plainKey.isHidden = true
+        plainKey.allowsKeyEquivalentWhenHidden = true
+        view.addItem(plainKey)
         add(view, to: main)
 
         let windowMenu = NSMenu(title: "Window")
@@ -186,6 +227,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
     func menuNeedsUpdate(_ menu: NSMenu) {
         if menu.title == "Audio" { fillAudio(menu); return }
         if menu.title == "Subtitles in the Video" { fillEmbeddedSubtitles(menu); return }
+        if menu.title == "Subtitle Files for This Video" { fillSidecars(menu); return }
         guard menu.title == "Open Recent" else { return }
         menu.removeAllItems()
         let paths = recent.paths.filter { FileManager.default.fileExists(atPath: $0) }
@@ -222,6 +264,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         }
     }
 
+    private func fillSidecars(_ menu: NSMenu) {
+        menu.removeAllItems()
+        let choices = root?.sidecarChoices ?? []
+        if choices.isEmpty {
+            let none = NSMenuItem(title: root?.hasVideo == true ? "None Next to This Video" : "No Video Open", action: nil, keyEquivalent: "")
+            none.isEnabled = false
+            menu.addItem(none)
+            return
+        }
+        for (i, choice) in choices.enumerated() {
+            let entry = item(choice.name, #selector(chooseSidecar(_:)), "", [])
+            entry.tag = i
+            entry.state = choice.showing ? .on : .off
+            menu.addItem(entry)
+        }
+    }
+
     private func fillEmbeddedSubtitles(_ menu: NSMenu) {
         menu.removeAllItems()
         let choices = root?.embeddedSubtitleChoices ?? []
@@ -242,21 +301,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
     func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
         // Back to Tonight also works while an iCloud download is being waited for.
         if menuItem.action == #selector(closeVideo) {
-            return (root?.hasVideo ?? false) || (root?.isWaitingForDownload ?? false)
+            return (root?.hasVideo ?? false) || (root?.isWaitingForDownload ?? false) || (root?.showsMessage ?? false)
         }
         let playbackActions: [Selector] = [#selector(togglePlay), #selector(skipBack), #selector(skipForward),
-                                           #selector(chooseSubtitles),
+                                           #selector(chooseSubtitles), #selector(faster), #selector(slower), #selector(startOver), #selector(showInFinder),
+                                           #selector(skipBackMinute), #selector(skipForwardMinute),
                                            #selector(volumeUp), #selector(volumeDown)]
         if let action = menuItem.action, playbackActions.contains(action) { return root?.hasVideo ?? false }
         switch menuItem.action {
+        case #selector(backToBeforeJump): return root?.canGoBackToBeforeJump ?? false
         case #selector(playNextInFolder): return root?.hasNextInFolder ?? false
         case #selector(playPreviousInFolder): return root?.hasPreviousInFolder ?? false
         case #selector(subtitlesOff):
             menuItem.state = root?.subtitleFile == nil ? .on : .off
             return root?.hasVideo ?? false
-        case #selector(subtitlesEarlier), #selector(subtitlesLater): return root?.canShiftSubtitles ?? false
+        case #selector(subtitlesEarlier), #selector(subtitlesLater), #selector(repeatLine): return root?.canShiftSubtitles ?? false
         case #selector(toggleRoomLight): menuItem.state = Prefs.flag(Prefs.roomLight) ? .on : .off
         case #selector(nextFrame), #selector(previousFrame): return root?.canStepFrames ?? false
+        case #selector(toggleFill): menuItem.state = Prefs.flag(Prefs.fillScreen) ? .on : .off
+        case #selector(resetShift): return root?.canResetSubtitleShift ?? false
+        case #selector(toggleSounds): menuItem.state = Prefs.flag(Prefs.hideSounds) ? .on : .off
         case #selector(toggleAutoNext): menuItem.state = Prefs.flag(Prefs.autoNext) ? .on : .off
         default: break
         }
@@ -265,6 +329,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         }
         if menuItem.action == #selector(chooseSpeed(_:)) {
             menuItem.state = Playback.speeds[menuItem.tag] == (root?.speed ?? 1) ? .on : .off
+            return root?.hasVideo ?? false
+        }
+        if menuItem.action == #selector(chooseBedtime(_:)) {
+            menuItem.state = menuItem.tag == UserDefaults.standard.integer(forKey: Prefs.bedtime) ? .on : .off
         }
         if menuItem.action == #selector(copyFrame) { return root?.hasVideo ?? false }
         return true
@@ -286,6 +354,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
     }
     @objc private func clearRecent() { recent.clear() }
     @objc private func togglePlay() { root?.togglePlay() }
+    @objc private func backToBeforeJump() { root?.backToBeforeJump() }
+    @objc private func skipBackMinute() { root?.skip(by: -60) }
+    @objc private func skipForwardMinute() { root?.skip(by: 60) }
+    @objc private func showInFinder() {
+        if let url = root?.currentURL, let target = TonightRow.finderTarget(url.path) { NSWorkspace.shared.activateFileViewerSelecting([target]) }
+    }
+    @objc private func startOver() { root?.startOver() }
     @objc private func skipBack() { root?.skipBack() }
     @objc private func skipForward() { root?.skipForward() }
     @objc private func nextFrame() { root?.stepFrame(by: 1) }
@@ -302,9 +377,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
     @objc private func playNextInFolder() { root?.playNextInFolder() }
     @objc private func playPreviousInFolder() { root?.playPreviousInFolder() }
     @objc private func toggleAutoNext() { Prefs.toggle(Prefs.autoNext) }
+    @objc private func toggleSounds() { Prefs.toggle(Prefs.hideSounds); root?.preferencesChanged() }
+    @objc private func toggleFill() { Prefs.toggle(Prefs.fillScreen); root?.preferencesChanged() }
     @objc private func toggleRoomLight() { Prefs.toggle(Prefs.roomLight); root?.preferencesChanged() }
+    @objc private func chooseBedtime(_ sender: NSMenuItem) {
+        UserDefaults.standard.set(sender.tag, forKey: Prefs.bedtime)
+        root?.preferencesChanged()
+    }
     @objc private func chooseSubtitles() { root?.chooseSubtitleFile() }
+    @objc private func chooseSidecar(_ sender: NSMenuItem) { root?.chooseSidecar(sender.tag) }
     @objc private func subtitlesOff() { root?.subtitlesOff() }
+    @objc private func repeatLine() { root?.repeatLine() }
+    @objc private func resetShift() { root?.resetSubtitleShift() }
     @objc private func subtitlesEarlier() { root?.shiftSubtitles(later: false) }
     @objc private func subtitlesLater() { root?.shiftSubtitles(later: true) }
     @objc private func biggerSubtitles() { root?.changeSubtitleSize(by: 0.1) }

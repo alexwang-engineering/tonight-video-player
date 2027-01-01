@@ -247,14 +247,83 @@ enum SelfTest {
         check(AmbientSampler.orientation(of: CGAffineTransform(rotationAngle: -.pi / 2)) == .left, "the other quarter turn too")
         check(AmbientSampler.orientation(of: CGAffineTransform(rotationAngle: .pi)) == .down, "and upside down")
 
+        // The next episode waits on Tonight
+        let waiting = ResumeStore(defaults: MemoryDefaults.make()), second = URL(fileURLWithPath: "/tmp/Show S01E02.mp4")
+        waiting.wait(for: second, duration: 60)
+        check(waiting.entries().isEmpty, "a short clip does not wait on Tonight")
+        waiting.wait(for: second, duration: 2400)
+        waiting.save(position: 2, duration: 2400, for: second)
+        check(waiting.position(for: second) == 0, "the next episode waits on Tonight, also when only glanced at")
+        waiting.save(position: 300, duration: 2400, for: second)
+        waiting.wait(for: second, duration: 2400)
+        check(waiting.position(for: second) == 300, "a video already started keeps its place")
+        func same(_ a: String, _ b: String) -> Bool { Series.isSameSeries(URL(fileURLWithPath: a), URL(fileURLWithPath: b)) }
+        check(same("/v/Show S01E01 - Pilot.mp4", "/v/Show S01E02 - Two.mp4") && same("/v/01 Pilot.mp4", "/v/02 Two.mp4") && same("/v/第一集.mp4", "/v/第二集.mp4")
+              && !same("/v/Holiday.mp4", "/v/Lecture 2.mp4") && !same("/v/Alien 3.mp4", "/v/Blade 2.mp4"), "only a file that continues this one waits")
+
+        // Names
+        func shown(_ path: String) -> String { displayName(URL(fileURLWithPath: path)) }
+        check(shown("/v/Planet Earth/01.mp4") == "Planet Earth · 01" && shown("/v/Show/Season 2/Episode 3.mp4") == "Show · Season 2 · Episode 3"
+              && shown("/v/三体/第一集.mp4") == "三体 · 第一集" && shown("/v/Films/Alien 3.mp4") == "Alien 3", "a name that is only a number says of what")
+
+        check(Subtitles.parse("1\n00:00:01,000 --> 00:00:02,000\nHello<br />there\\Nyou\n").first?.text == "Hello\nthere\nyou", "<br> and \\N in a subtitle start a new line")
+        check(["Film_zh.srt", "Film-en.srt", "Film (English).srt", "Film [简体].srt", "Film.srt", "Film.en.srt"].allSatisfy { Subtitles.suffix(of: $0, after: "Film") != nil }
+              && ["Film 2.srt", "Film_2.srt", "Film Noir.srt", "Films.srt"].allSatisfy { Subtitles.suffix(of: $0, after: "Film") == nil }, "a language after the name is this video's, another name is not")
+        check(Series.firstVideo(of: ["Ep 10.mp4", "a.txt", "Ep 2.mp4"].map { URL(fileURLWithPath: "/tmp/" + $0) })?.lastPathComponent == "Ep 2.mp4", "several videos opened together start at the first")
+        var jumps = JumpBack()
+        let start = Date(timeIntervalSince1970: 0)
+        jumps.tick(0, now: start); jumps.tick(600, now: start)
+        check(jumps.origin == nil, "carrying on from the saved place is not a jump")
+        var early = JumpBack()
+        early.tick(0, now: start); early.tick(60, now: start); early.tick(200, now: start.addingTimeInterval(1))
+        check(early.origin == 60, "a jump soon after opening can be taken back")
+        jumps.tick(600.1, now: start.addingTimeInterval(10)); jumps.tick(900, now: start.addingTimeInterval(11)); jumps.tick(1500, now: start.addingTimeInterval(12))
+        check(jumps.origin == 600.1, "a drag along the scrubber goes back to where it began")
+        check(jumps.takeBack(from: 1500, now: start.addingTimeInterval(20)) == 600.1 && jumps.origin == 1500, "going back can itself be taken back")
+        jumps.tick(610, now: start.addingTimeInterval(21))
+        check(jumps.origin == 1500, "a ten-second skip is not a jump")
+        // A renamed video, and one on a disk that is not there
+        let moveFolder = FileManager.default.temporaryDirectory.appendingPathComponent("tonight-moved-\(UUID().uuidString)")
+        try? FileManager.default.createDirectory(at: moveFolder, withIntermediateDirectories: true)
+        let before = moveFolder.appendingPathComponent("a.mp4"), after = moveFolder.appendingPathComponent("b.mp4")
+        FileManager.default.createFile(atPath: before.path, contents: Data([1]))
+        let moved = ResumeStore(defaults: MemoryDefaults.make())
+        moved.save(position: 100, duration: 1000, for: before)
+        try? FileManager.default.moveItem(at: before, to: after)
+        moved.followMovedFiles()
+        check(moved.position(for: after) == 100 && moved.entries().count == 1, "a renamed video keeps its place")
+        try? FileManager.default.removeItem(at: moveFolder)
+        check(ResumeStore.missingDisk("/Volumes/T7/a/b.mp4", exists: { _ in false }) == "T7" && ResumeStore.missingDisk("/Volumes/T7/a/b.mp4", exists: { _ in true }) == nil
+              && ResumeStore.missingDisk("/Users/a/b.mp4", exists: { _ in false }) == nil, "a video on a disk that is not connected is recognised")
+
+        check(Tonight.elsewhereLabel([]) == nil && Tonight.elsewhereLabel(["T7", "T7"]) == "2 more on “T7”, which is not connected."
+              && Tonight.elsewhereLabel(["A", "B", "B"]) == "3 more on 2 disks that are not connected.", "videos on a disk that is not connected are mentioned")
+        let lines = [SubtitleCue(start: 10, end: 12, text: "a"), SubtitleCue(start: 20, end: 22, text: "b")]
+        check(Subtitles.lineStart(before: 24, in: lines) == 20 && Subtitles.lineStart(before: 20.4, in: lines) == 10 && Subtitles.lineStart(before: 5, in: lines) == nil, "the last line again, then the one before")
+        check(shown("/v/Films/The.Show.S01E02.1080p.WEB-DL.x264-GRP.mkv") == "The Show S01E02" && shown("/v/Films/A Film (2019) [1080p] [BluRay].mp4") == "A Film (2019)"
+              && shown("/v/Films/My trip 2.0.mp4") == "My trip 2.0" && shown("/v/Films/1080p test.mp4") == "1080p test", "names leave out how the file was made")
+        check(Subtitles.parse("WEBVTT\n\n00:00:01.000 --> 00:00:02.000\nso<00:00:01.480><c> this</c> <3\n").first?.text == "so this <3", "the word times in YouTube captions are not shown")
+        check(Subtitles.withoutSounds("[DOOR CREAKS]\nJOHN: Hello (sighs) you") == "JOHN: Hello you" && Subtitles.withoutSounds("- [music]") == "" && Subtitles.withoutSounds("...") == "...",
+              "sound descriptions can be left out")
+        check(Series.next(after: "E1.mkv", in: ["E1.mkv", "E1-sample.mkv", "E2.mkv", "sample.mkv"]) == "E2.mkv" && !Series.isSample("Free Sample Day.mp4"), "a sample is not the next episode")
+        let twice = ["E1.mkv", "E1.mp4", "E2.mkv", "E2.mp4", "E3.mp4"]
+        check(Series.next(after: "E1.mkv", in: twice) == "E2.mkv" && Series.next(after: "E2.mp4", in: twice) == "E3.mp4" && Series.previous(before: "E2.mp4", in: twice)?.hasPrefix("E1.") == true,
+              "the same episode in another format is not the next one")
         // Tonight
         check(Tonight.pointsPerMinute(longest: 10, width: 700) == 14, "short bars keep the full scale")
         check(Tonight.pointsPerMinute(longest: 100, width: 700) == 7, "long bars shrink to fit the width")
         var london = Calendar(identifier: .gregorian)
         london.timeZone = TimeZone(identifier: "Europe/London")!
         let evening = london.date(from: DateComponents(year: 2026, month: 12, day: 13, hour: 21, minute: 37))!
+        // Bedtime
+        check(Tonight.bedtime(23 * 60, after: evening, calendar: london) == evening.addingTimeInterval(83 * 60), "bedtime is later this evening")
+        check(Tonight.bedtime(30, after: evening, calendar: london) == evening.addingTimeInterval(173 * 60), "a bedtime after midnight is tomorrow's")
+        check(Tonight.bedtime(-1, after: evening, calendar: london) == nil && Tonight.bedtime(21 * 60 + 30, after: evening, calendar: london) == nil, "no line when off or just past")
+        check(Tonight.bedtimes.first == -1 && Tonight.bedtimes.last == 120 && Tonight.bedtimes.contains(0), "bedtimes run past midnight")
         let marks = Tonight.halfHours(after: evening, within: 60, calendar: london).map { london.component(.minute, from: $0) }
         check(marks == [0, 30], "half-hour marks after 21:37 are 22:00 and 22:30")
+        check(Tonight.marks(after: evening, within: 120, spacing: 100, calendar: london).count == 4 && Tonight.marks(after: evening, within: 600, spacing: 20, calendar: london).map { london.component(.hour, from: $0) } == [22, 0, 2, 4, 6],
+              "a long evening has fewer marks, so their times stay apart")
         let onTheHour = london.date(from: DateComponents(year: 2026, month: 12, day: 13, hour: 22, minute: 0))!
         check(Tonight.halfHours(after: onTheHour, within: 30, calendar: london).count == 1, "a mark exactly now is skipped")
         check(Tonight.clock(evening.addingTimeInterval(7 * 60), locale: Locale(identifier: "en_GB")).hasPrefix("21:44"), "ends at 21:44")

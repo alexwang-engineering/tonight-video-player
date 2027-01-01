@@ -33,14 +33,26 @@ final class RootView: NSView {
     private var cues: [SubtitleCue] = []
     private var currentCueText: String?
     private var subtitleDelay = 0.0
+    /// The soundtrack picked in a folder, by name, so the next episode starts in the same language.
+    private let audioLanguages = SubtitleChoices(name: "chosenAudio")
+    /// And its speed, so a lecture series at 1.5× does not start slow, nor the next film fast.
+    private let speeds = Playback.savedSpeeds
+    /// The same for the subtitles stored inside the videos.
+    private let innerSubtitles = SubtitleChoices(name: "chosenVideoSubtitles")
+    /// How far each subtitle file was shifted, so it is in step the next time too.
+    private let subtitleDelays = SubtitleChoices(name: "subtitleDelays")
     private var statusObservation: NSKeyValueObservation?
     private var playingObservation: NSKeyValueObservation?
     private var volumeObservation: NSKeyValueObservation?
     private var clockObserver: Any?
     private var lastAutosave = Date.distantPast
+    private var jumps = JumpBack()
+    private var brokeOff = false
     private var endObserver: NSObjectProtocol?
+    private var breakObserver: NSObjectProtocol?
     private var idleTimer: Timer?
     private var nowPlaying: NowPlaying?
+    private var audioDevice: AudioDevice?
     private var noteTimer: Timer?
     private var occlusionObserver: NSObjectProtocol?
     private var downloadTimer: Timer?
@@ -59,6 +71,8 @@ final class RootView: NSView {
 
     var hasVideo: Bool { currentURL != nil }
     var isWaitingForDownload: Bool { waitingForDownload != nil }
+    /// "This video could not be played", say, in place of the unfinished videos.
+    var showsMessage: Bool { !hasVideo && tonight.showsMessage }
     private var isPlaying: Bool { player.timeControlStatus != .paused }
 
     override init(frame frameRect: NSRect) {
@@ -71,6 +85,7 @@ final class RootView: NSView {
     deinit {
         if let clockObserver { player.removeTimeObserver(clockObserver) }
         if let endObserver { NotificationCenter.default.removeObserver(endObserver) }
+        if let breakObserver { NotificationCenter.default.removeObserver(breakObserver) }
         if let occlusionObserver { NotificationCenter.default.removeObserver(occlusionObserver) }
         downloadTimer?.invalidate()
         downloadQuery?.stop()
@@ -89,11 +104,14 @@ final class RootView: NSView {
             guard let self else { return }
             self.resume.remove(path, undoManager: self.window?.undoManager) { [weak self] in self?.showStart() }
         }
+        tonight.onWatched = { [weak self] path in self?.watched(path) }
+        tonight.onBack = { [weak self] in self?.closeVideo() }
         tonight.onChoose = { [weak self] in self?.openVideoPanel() }
 
         // the volume carries over between launches; KVO also catches the slider in the controls
         player.volume = Playback.startVolume(saved: UserDefaults.standard.double(forKey: Prefs.volume))
-        volumeObservation = player.observe(\.volume, options: [.new]) { player, _ in
+        volumeObservation = player.observe(\.volume, options: [.new]) { [weak self] player, _ in
+            guard self?.volumeBeforeFade == nil else { return }   // the sleep timer turning it down is not your choice
             UserDefaults.standard.set(Double(player.volume), forKey: Prefs.volume)
         }
         playerView.player = player
@@ -107,7 +125,7 @@ final class RootView: NSView {
         playerView.layer?.shadowRadius = 40
 
         subtitleText.alignment = .center
-        subtitleText.maximumNumberOfLines = 3
+        subtitleText.maximumNumberOfLines = 6   // two languages of two lines each, and a little over
         subtitleText.isHidden = true
 
         titleLabel.font = Typeface.text(15, .semibold)
@@ -149,13 +167,37 @@ final class RootView: NSView {
         ambient.onFrame = { [weak self] image in self?.field.show(image, animated: true) }
         // Closing the lid or sleeping the Mac pauses, so the video does not carry on by itself on waking.
         sleepObserver = NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.willSleepNotification, object: nil, queue: .main) { [weak self] _ in
-            guard let self, self.hasVideo else { return }
-            self.nextUp.hide()   // and no countdown to the next episode while nobody is there
-            if self.isPlaying { self.togglePlay() }   // pauses and saves the place
+            self?.pauseWhileAway()
+        }
+        // The same when the screen is locked or another user takes over: the sound would go on behind it.
+        NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.sessionDidResignActiveNotification, object: nil, queue: .main) { [weak self] _ in
+            self?.pauseWhileAway()
+        }
+        DistributedNotificationCenter.default().addObserver(forName: Notification.Name("com.apple.screenIsLocked"), object: nil, queue: .main) { [weak self] _ in
+            self?.pauseWhileAway()
+        }
+
+        NotificationCenter.default.addObserver(forName: ResumeStore.nextIsWaiting, object: nil, queue: .main) { [weak self] _ in self?.refreshTonight() }
+        // a disk plugged in or taken out: its videos come and go
+        for name in [NSWorkspace.didMountNotification, NSWorkspace.didUnmountNotification] {
+            NSWorkspace.shared.notificationCenter.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in self?.refreshTonight() }
         }
 
         showStart()
         nowPlaying = NowPlaying(player: player, root: self)
+        audioDevice = AudioDevice { [weak self] in self?.soundDeviceGone() }
+    }
+
+    func soundDeviceGone() {
+        guard hasVideo, isPlaying else { return }
+        togglePlay()
+        note("Paused, as the headphones or speaker went away. Space plays on.")
+    }
+
+    func pauseWhileAway() {
+        guard hasVideo else { return }
+        nextUp.hide()   // and no countdown to the next episode while nobody is there
+        if isPlaying { togglePlay() }   // pauses and saves the place
     }
 
     override var isFlipped: Bool { true }
@@ -173,7 +215,9 @@ final class RootView: NSView {
         let bottom: CGFloat = isFullScreen ? 0 : 40
         let sides: CGFloat = isFullScreen ? 0 : 40
         let room = NSRect(x: sides, y: top, width: bounds.width - 2 * sides, height: bounds.height - top - bottom)
-        playerView.frame = AVMakeRect(aspectRatio: videoSize, insideRect: room).integral
+        let fills = isFullScreen && Prefs.flag(Prefs.fillScreen)   // a wide film without its black bars
+        playerView.videoGravity = fills ? .resizeAspectFill : .resizeAspect
+        playerView.frame = fills ? bounds : AVMakeRect(aspectRatio: videoSize, insideRect: room).integral
 
         titleLabel.frame = NSRect(x: 90, y: 12, width: bounds.width - 180, height: 20)
         infoLabel.frame = NSRect(x: 90, y: 34, width: bounds.width - 180, height: 18)
@@ -236,6 +280,9 @@ final class RootView: NSView {
     func preferencesChanged() {
         playingChanged()
         renderSubtitle(currentCueText)
+        needsLayout = true
+        tonight.needsLayout = true
+        tonight.needsDisplay = true
     }
 
     // MARK: Words around the picture fade while you watch
@@ -316,6 +363,11 @@ final class RootView: NSView {
 
     // MARK: The start screen
 
+    private func refreshTonight() {
+        guard !hasVideo, !isWaitingForDownload, !tonight.showsMessage else { return }
+        tonight.reload(entries: resume.entries())
+    }
+
     /// Tonight: the unfinished videos as bars on a clock, or a message when something went wrong.
     /// Going back to this screen cancels any iCloud download we were waiting for, unless the
     /// message is that download's own progress.
@@ -334,6 +386,7 @@ final class RootView: NSView {
         idleTimer?.invalidate()
         window?.title = "Tonight"
 
+        if message == nil { resume.followMovedFiles() }
         tonight.reload(entries: message == nil ? resume.entries() : [], message: message)
         if message == nil {
             let keep = resume.entries().map(\.path)
@@ -355,6 +408,12 @@ final class RootView: NSView {
         field.show(nil, animated: false)
         chromeShown = true
         chromeViews.forEach { $0.alphaValue = 1 }
+    }
+
+    /// Seen to the end elsewhere: off the list, and the next episode waits in its place.
+    func watched(_ path: String) {
+        resume.remove(path, undoManager: window?.undoManager, named: "Mark as Watched") { [weak self] in self?.showStart() }
+        resume.waitForNext(after: URL(fileURLWithPath: path))
     }
 
     // MARK: Opening a video
@@ -397,21 +456,38 @@ final class RootView: NSView {
             return
         }
 
+        // Opened again while it is on (from Finder, say): carry on, rather than start over from the saved place.
+        if url == currentURL, !brokeOff, let item = player.currentItem, item.status == .readyToPlay,
+           !NextUpPanel.isAtEnd(position: player.currentTime().seconds, duration: item.duration.seconds) {
+            nextUp.hide()
+            player.rate = speed
+            return
+        }
+
         rememberPosition()
+        brokeOff = false
         if sleepChoice < 0 { sleepChoice = 0 }   // "End of This Video" was about the one you left
         nextUp.hide()
         currentURL = url
+        jumps = JumpBack()
+        speed = Playback.savedSpeed(for: url)
+        player.defaultRate = speed
 
         let item = AVPlayerItem(url: url)
         ambient.attach(to: item)
         statusObservation = item.observe(\.status, options: [.new]) { [weak self] item, _ in
             DispatchQueue.main.async { self?.itemStatusChanged(item) }
         }
+        if let breakObserver { NotificationCenter.default.removeObserver(breakObserver) }
+        breakObserver = NotificationCenter.default.addObserver(forName: AVPlayerItem.failedToPlayToEndTimeNotification, object: item, queue: .main) { [weak self] _ in
+            self?.videoBrokeOff()
+        }
         if let endObserver { NotificationCenter.default.removeObserver(endObserver) }
         endObserver = NotificationCenter.default.addObserver(forName: AVPlayerItem.didPlayToEndTimeNotification, object: item, queue: .main) { [weak self] _ in
             self?.videoFinished()
             self?.sleepAtEnd()
         }
+        player.appliesMediaSelectionCriteriaAutomatically = true
         player.replaceCurrentItem(with: item)
         audioGroup = nil
         subtitleGroup = nil
@@ -421,6 +497,7 @@ final class RootView: NSView {
             guard let self, self.player.currentItem === item else { return }
             self.audioGroup = group
             self.subtitleGroup = subtitles
+            self.carryOverTracks(from: Series.home(of: url))
         }
 
         cues = []
@@ -441,7 +518,7 @@ final class RootView: NSView {
             self.field.show(soft, animated: true)
         }
 
-        titleLabel.stringValue = url.deletingPathExtension().lastPathComponent
+        titleLabel.stringValue = displayName(url)
         infoLabel.stringValue = "Opening…"
         window?.title = url.lastPathComponent
         chromeViews.forEach { $0.isHidden = isFullScreen; $0.alphaValue = 1 }
@@ -587,9 +664,9 @@ final class RootView: NSView {
             let size = item.presentationSize
             if size.width > 0, size.height > 0 { videoSize = size; needsLayout = true }
             var message = ""
-            if let position = resume.position(for: url), item.duration.seconds.isFinite, !ResumeStore.isWorthKeeping(position: position, duration: item.duration.seconds) {
+            if let position = resume.position(for: url), position > 0, item.duration.seconds.isFinite, !ResumeStore.isWorthKeeping(position: position, duration: item.duration.seconds) {
                 resume.forget(url)   // the file is now shorter than where you stopped (a new cut, a re-download): start at the beginning
-            } else if let position = resume.position(for: url) {
+            } else if let position = resume.position(for: url), position > 0 {
                 // Exact, so a file with few key frames does not jump far past where you stopped.
                 player.seek(to: CMTime(seconds: resume.startPoint(position, for: url), preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
                 message = "Carried on from \(formatTime(position))"
@@ -622,14 +699,27 @@ final class RootView: NSView {
         }
     }
 
+    /// The file stopped being readable part-way: its disk was unplugged, or the rest of it is damaged.
+    private func videoBrokeOff() {
+        guard let url = currentURL else { return }
+        brokeOff = true
+        player.pause()
+        rememberPosition()
+        note(FileManager.default.fileExists(atPath: url.path)
+             ? "Playback stopped: the rest of this file cannot be read. Your place is kept."
+             : "Playback stopped: the disk with this video is no longer there. Your place is kept.")
+        noteTimer?.fireDate = Date().addingTimeInterval(12)   // time to read it
+    }
+
     private func videoFinished() {
         guard let url = currentURL else { return }
         resume.forget(url)
         Thumbnails.forget(path: ResumeStore.key(url))
+        resume.waitForNext(after: url)
         if let next = Series.next(after: url) {
-            nextUp.show(next: next, seconds: Prefs.flag(Prefs.autoNext) ? 8 : 0)
+            nextUp.show(next: next, after: url, seconds: Prefs.flag(Prefs.autoNext) ? 8 : 0)
             needsLayout = true
-            note("Finished \(url.deletingPathExtension().lastPathComponent)")
+            note("Finished \(displayName(url))")
         } else {
             note("Finished. Press Space to watch it again, or ⌘⌫ to go back to Tonight.")
         }
@@ -657,12 +747,15 @@ final class RootView: NSView {
     /// Saves where the current video is, so it can carry on from there next time.
     func rememberPosition() {
         guard let url = currentURL, let item = player.currentItem, item.status == .readyToPlay else { return }
-        resume.save(position: player.currentTime().seconds, duration: item.duration.seconds, for: url)
+        let position = player.currentTime().seconds, duration = item.duration.seconds
+        resume.save(position: position, duration: duration, for: url)
+        // stopped in the credits: watched, so the next episode is what is left
+        if position >= 5, duration.isFinite, !ResumeStore.isWorthKeeping(position: position, duration: duration) { resume.waitForNext(after: url) }
     }
 
     /// Back to Tonight. Also gives up waiting for an iCloud download.
     @objc func closeVideo() {
-        guard hasVideo || isWaitingForDownload else { return }
+        guard hasVideo || isWaitingForDownload || showsMessage else { return }
         player.pause()
         endSleepFade()
         rememberPosition()
@@ -673,6 +766,7 @@ final class RootView: NSView {
 
     private func tick(_ seconds: Double) {
         sleepTick()
+        jumps.tick(seconds)
         if !cues.isEmpty {
             let text = Subtitles.cue(at: seconds - subtitleDelay, in: cues)?.text
             if text != currentCueText { renderSubtitle(text) }
@@ -689,6 +783,7 @@ final class RootView: NSView {
 
     private func renderSubtitle(_ text: String?) {
         currentCueText = text
+        let text = Prefs.flag(Prefs.hideSounds) ? text.map(Subtitles.withoutSounds) : text
         guard let text, !text.isEmpty, hasVideo else {
             subtitleText.isHidden = true
             return
@@ -723,7 +818,39 @@ final class RootView: NSView {
         guard canShiftSubtitles else { return }
         subtitleDelay = Subtitles.steppedDelay(subtitleDelay, later: later)
         renderSubtitle(Subtitles.cue(at: player.currentTime().seconds - subtitleDelay, in: cues)?.text)
+        if let subtitleFile { subtitleDelays.set(subtitleDelay == 0 ? nil : String(subtitleDelay), for: subtitleFile) }
         note(Subtitles.delayLabel(subtitleDelay))
+    }
+
+    var canResetSubtitleShift: Bool { canShiftSubtitles && subtitleDelay != 0 }
+
+    /// Undoes all the shifting at once.
+    func resetSubtitleShift() {
+        guard canResetSubtitleShift else { return }
+        subtitleDelay = 0
+        renderSubtitle(Subtitles.cue(at: player.currentTime().seconds, in: cues)?.text)
+        if let subtitleFile { subtitleDelays.set(nil, for: subtitleFile) }
+        note(Subtitles.delayLabel(0))
+    }
+
+    /// What did they say? Plays the last subtitle line again.
+    func repeatLine() {
+        guard hasVideo, let start = Subtitles.lineStart(before: player.currentTime().seconds - subtitleDelay, in: cues) else { return }
+        nextUp.hide()
+        player.seek(to: CMTime(seconds: max(0, start + subtitleDelay), preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
+        player.rate = speed
+    }
+
+    /// The subtitle files that belong to this video ("Film.en.srt", "Film.zh.srt"), with the one showing marked.
+    var sidecarChoices: [(name: String, showing: Bool)] {
+        sidecars.map { ($0.lastPathComponent, $0.path == subtitleFile?.path) }
+    }
+
+    private var sidecars: [URL] { currentURL.map(Subtitles.sidecars(for:)) ?? [] }
+
+    func chooseSidecar(_ index: Int) {
+        let files = sidecars
+        if files.indices.contains(index) { useSubtitles(files[index], announce: true) }
     }
 
     private func useSubtitles(_ file: URL, announce: Bool) {
@@ -738,10 +865,16 @@ final class RootView: NSView {
         if announce { subtitlesOffIn = nil }   // only a file you chose turns them back on, not one picked for you
         cues = loaded
         subtitleFile = file
-        subtitleDelay = 0
-        renderSubtitle(Subtitles.cue(at: player.currentTime().seconds, in: cues)?.text)
-        if announce { note("Subtitles from \(file.lastPathComponent)") }
-        if announce, let currentURL { subtitleChoices.remember(file, for: currentURL) }
+        subtitleDelay = subtitleDelays.value(for: file).flatMap(Double.init) ?? 0
+        renderSubtitle(Subtitles.cue(at: player.currentTime().seconds - subtitleDelay, in: cues)?.text)
+        if announce {
+            embeddedSubtitlesOff()   // one set of subtitles at a time
+            note("Subtitles from \(file.lastPathComponent)")
+        }
+        if announce, let currentURL {
+            subtitleChoices.remember(file, for: currentURL)
+            innerSubtitles.set(nil, for: Series.home(of: currentURL))
+        }
     }
 
     @objc func chooseSubtitleFile() {
@@ -755,10 +888,14 @@ final class RootView: NSView {
 
     @objc func subtitlesOff() {
         subtitlesOffIn = currentURL?.deletingLastPathComponent()
+        embeddedSubtitlesOff()   // also ones turned on in the playback bar
         cues = []
         subtitleFile = nil
         renderSubtitle(nil)
-        if let currentURL { subtitleChoices.turnOff(for: currentURL) }
+        if let currentURL {
+            subtitleChoices.turnOff(for: currentURL)
+            innerSubtitles.set(nil, for: Series.home(of: currentURL))
+        }
         note("Subtitles off")
     }
 
@@ -791,6 +928,24 @@ final class RootView: NSView {
         player.seek(to: CMTime(seconds: target, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
         nextUp.hide()
         note("\(seconds < 0 ? "Back" : "Forward") to \(formatTime(target))")
+    }
+
+    /// For a video that carried on somewhere in the middle when you wanted all of it.
+    @objc func startOver() {
+        guard hasVideo else { return }
+        nextUp.hide()
+        player.seek(to: .zero, toleranceBefore: .zero, toleranceAfter: .zero)
+        player.rate = speed
+        note("From the beginning")
+    }
+
+    var canGoBackToBeforeJump: Bool { hasVideo && jumps.origin != nil }
+
+    @objc func backToBeforeJump() {
+        guard hasVideo, let target = jumps.takeBack(from: player.currentTime().seconds) else { return }
+        nextUp.hide()
+        player.seek(to: CMTime(seconds: target, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
+        note("Back at \(formatTime(target))")
     }
 
     @objc func skipBack() { skip(by: -Playback.skipSeconds) }
@@ -854,6 +1009,7 @@ final class RootView: NSView {
 
     func setSpeed(_ newSpeed: Float) {
         speed = newSpeed
+        if let currentURL { speeds.set(newSpeed == 1 ? nil : String(newSpeed), for: Series.home(of: currentURL)) }
         // play() from the player's own controls uses defaultRate, so it keeps the chosen speed.
         player.defaultRate = newSpeed
         if player.rate != 0 { player.rate = newSpeed }
@@ -881,24 +1037,16 @@ final class RootView: NSView {
         let urls = pasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL] ?? []
         // a video and its subtitle file dropped together: the video, whichever came first
         // (a subtitle file with the same name next to it is then picked up by itself)
-        for url in urls {
+        for url in Series.inOrder(urls) {
             if (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true {
-                if hovering, let names = try? FileManager.default.contentsOfDirectory(atPath: url.path) {
-                    if names.contains(where: VideoKind.isVideoName) { return url }
-                } else if let video = video(in: url) { return video }
+                if hovering {
+                    if Series.holdsVideo(url) { return url }
+                } else if let video = Series.video(in: url, started: Set(resume.entries().map(\.path))) { return video }
             } else if VideoKind.isVideo(url) {
                 return url
             }
         }
         return hasVideo ? urls.first { Subtitles.extensions.contains($0.pathExtension.lowercased()) } : nil
-    }
-
-    /// A folder dropped on the window: the episode to carry on with there, or else its first video.
-    private func video(in folder: URL) -> URL? {
-        guard let names = try? FileManager.default.contentsOfDirectory(atPath: folder.path) else { return nil }
-        let saved = Set(resume.entries().map(\.path))   // read once: this runs while a drag hovers
-        let started = Set(names.filter { saved.contains(ResumeStore.key(folder.appendingPathComponent($0))) })
-        return Series.startingPoint(in: names, started: started).map { folder.appendingPathComponent($0) }
     }
 
     override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
@@ -929,7 +1077,24 @@ final class RootView: NSView {
     func chooseAudio(_ index: Int) {
         guard let group = audioGroup, group.options.indices.contains(index), let item = player.currentItem else { return }
         item.select(group.options[index], in: group)
-        note("Audio: \(Self.trackName(group.options[index], number: index + 1))")
+        let name = Self.trackName(group.options[index], number: index + 1)
+        if let currentURL { audioLanguages.set(name, for: Series.home(of: currentURL)) }
+        note("Audio: \(name)")
+    }
+
+    /// The language picked for another video of this series, when this one has it too.
+    private func carryOverTracks(from series: URL) {
+        guard let item = player.currentItem else { return }
+        if let group = audioGroup, let wanted = audioLanguages.value(for: series),
+           let i = group.options.indices.first(where: { Self.trackName(group.options[$0], number: $0 + 1) == wanted }) {
+            item.select(group.options[i], in: group)
+        }
+        guard let currentURL, !subtitleChoices.isOff(for: currentURL), subtitleChoices.file(for: currentURL) == nil else { return }
+        let tracks = subtitleOptions
+        if let wanted = innerSubtitles.value(for: series), let i = tracks.indices.first(where: { Self.trackName(tracks[$0], number: $0 + 1) == wanted }) {
+            player.appliesMediaSelectionCriteriaAutomatically = false   // or macOS picks its own language once the video is ready
+            showEmbeddedSubtitles(i)
+        }
     }
 
     private static func trackName(_ option: AVMediaSelectionOption, number: Int) -> String {
@@ -955,6 +1120,16 @@ final class RootView: NSView {
 
     /// Shows one of them in this player's own subtitle style (so Bigger and Smaller work too).
     func chooseEmbeddedSubtitles(_ index: Int) {
+        guard let currentURL, subtitleOptions.indices.contains(index) else { return }
+        let name = Self.trackName(subtitleOptions[index], number: index + 1)
+        innerSubtitles.set(name, for: Series.home(of: currentURL))
+        subtitleChoices.remember(nil, for: currentURL)   // instead of a file picked before, or Off
+        subtitlesOffIn = nil
+        showEmbeddedSubtitles(index)
+        note("Subtitles: \(name)")
+    }
+
+    private func showEmbeddedSubtitles(_ index: Int) {
         let options = subtitleOptions
         guard let group = subtitleGroup, options.indices.contains(index), let item = player.currentItem else { return }
         cues = []
@@ -967,7 +1142,6 @@ final class RootView: NSView {
             item.add(output)
         }
         item.select(options[index], in: group)
-        note("Subtitles: \(Self.trackName(options[index], number: index + 1))")
     }
 
     private func embeddedSubtitlesOff() {
