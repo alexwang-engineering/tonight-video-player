@@ -62,7 +62,7 @@ final class NowPlaying {
             return
         }
         let playing = player.timeControlStatus != .paused
-        center.nowPlayingInfo = Self.info(title: url.deletingPathExtension().lastPathComponent,
+        center.nowPlayingInfo = Self.info(title: displayName(url),
                                           position: player.currentTime().seconds,
                                           duration: item.duration.seconds,
                                           rate: playing ? Double(player.rate) : 0)
