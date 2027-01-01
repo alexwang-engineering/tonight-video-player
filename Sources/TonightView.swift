@@ -143,9 +143,10 @@ final class TonightRow: NSView {
 
         setAccessibilityElement(true)
         setAccessibilityRole(.button)
-        setAccessibilityCustomActions([NSAccessibilityCustomAction(name: "Remove from Tonight") { [weak self] in
-            self?.removeSelf(); return true
-        }])
+        // VoiceOver: everything in the right-click menu
+        setAccessibilityCustomActions((menu?.items ?? []).compactMap { item in
+            item.action.map { NSAccessibilityCustomAction(name: item.title, target: self, selector: $0) }
+        })
         refreshStyle()
 
         // not started yet: a frame from a little way in, as the first one is often black
