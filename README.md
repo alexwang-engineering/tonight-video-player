@@ -10,7 +10,8 @@
 A Mac video player for the videos you already have, made for the evening.
 
 When you open it, it draws the rest of your evening as a line. Every video you
-stopped part-way through is a bar that starts at "now" and is as long as the
+stopped part-way through (at least 5 seconds in, with at least 15 seconds to
+go) is a bar that starts at "now" and is as long as the
 time it has left, with the clock time it would end, so you can see at a glance
 what you can still finish before bed. When a video plays, there is nothing
 around it but its own light.
@@ -57,7 +58,7 @@ warning. To update later: `git pull && ./build.sh --install`.
 - **Plain errors**: when macOS cannot read a file, it says which kind of file
   works instead.
 - **No network**: no accounts, no analytics, no update checks.
-- Native AppKit and AVFoundation, about 1,900 lines of Swift, built with
+- Native AppKit and AVFoundation, about 4,500 lines of Swift, built with
   `swiftc` alone, with a self-test that `build.sh` runs on every build.
 
 ## How it works
@@ -77,7 +78,14 @@ where you stopped (cached in Application Support).
   would be finished by.
 - **The heading follows the time of day**: "This morning", "This afternoon",
   then "Tonight" from 5 pm until early morning.
-- Click a row or press Return to carry on; right-click to remove it.
+- Click a row or press Return to carry on; right-click to remove it, mark it as
+  watched or show it in Finder.
+- **The next episode waits here** when one ends, if its name continues the last one.
+- **Bedtime** (View → Bedtime) draws a line on the evening, and the heading says
+  how many videos fit before it.
+- A video that is renamed or moved keeps its place. Videos on a disk that is not
+  connected are mentioned, and come back with the disk.
+- Bars and end times use the speed you watch that series at.
 
 When nothing is half-watched, the screen says so and offers one button:
 
@@ -115,14 +123,26 @@ the light and brings back the title, the time left and when it would end:
 Keyboard: Space plays or pauses, Left and Right skip 10 seconds, Up and Down
 change the volume, Command-Right opens the next video in the folder,
 Command-Delete goes back to Tonight. Speed goes from 0.5× to 2×. Full screen and
-picture in picture work.
+picture in picture work. Command-O opens a video (File › Open Recent keeps the
+last 8), Shift-Command-S chooses a subtitle file, Shift-Command-+ and
+Shift-Command-− resize the subtitles, and F or Control-Command-F is full screen.
+Shift with Left or Right skips a minute, R plays the last subtitle line again,
+Home starts from the beginning, and Shift-Command-J goes back to where you were
+before a big jump.
+
+The speed, soundtrack and the video's own subtitles you pick are kept for the
+whole series. Playback pauses when the Mac sleeps, the screen is locked or the
+headphones go away.
 
 ### Next episode
 
 When a video ends, a card offers the next video in the same folder and starts
-it after 8 seconds unless you press Not now (Return plays now, Esc stays). It
+it after 8 seconds unless you press Not now (Return plays now, Esc stays) or
+go back in the video. It
 sits at the top right so it never covers the playback bar.
 **Playback → Play Next Episode Automatically** turns the countdown off.
+After the last episode in a season folder (`Season 1`, `S01`, `第一季`), the next
+one is the first episode of the next season folder beside it.
 
 ![At the end of Elephants Dream, a card at the top right: "Up next in this folder: Sintel. Starts in 5 seconds", with Play now and Not now](docs/screenshots/next-episode.jpg)
 
@@ -135,13 +155,17 @@ Windows-1252 in turn. A file next to the video with the same name loads by
 itself; you can also drop one on a playing video or choose one from the
 Subtitles menu, and make the text bigger or smaller.
 
+When there is none beside the video, Tonight also looks in a `Subs`,
+`Subtitles` or `字幕` folder next to it, as downloads often have, and prefers a
+file whose name says a language you read (`2_English.srt`, `21_Chinese.srt`).
+
 ![A Sintel scene with a Chinese subtitle line read from the .srt file next to the video](docs/screenshots/subtitles-chinese.jpg)
 
 ### When a file cannot be played
 
 Tonight uses the video support built into macOS and adds no decoders. MP4, MOV
-and M4V play reliably; AVI, MKV and WEBM play only when macOS can read what is
-inside them. When it cannot, the player says so and what to try instead:
+and M4V play reliably; AVI, MKV, WEBM, 3GP, MPG and camcorder MTS/M2TS/TS files
+play only when macOS can read what is inside them. When it cannot, the player says so and what to try instead:
 
 ![The start screen with the message "This video could not be played: macOS cannot read what is inside this MKV file. MP4, MOV and M4V files work best."](docs/screenshots/cannot-play.jpg)
 
