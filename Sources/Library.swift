@@ -264,7 +264,7 @@ struct RecentFiles {
 /// The next episode: the next video in the same folder, in the order Finder shows them.
 enum Series {
     static func next(after current: String, in names: [String]) -> String? {
-        let videos = names.filter(VideoKind.isVideoName)
+        let videos = names.filter { VideoKind.isVideoName($0) && ($0 == current || !isSample($0)) }
             .sorted { orderKey($0).localizedStandardCompare(orderKey($1)) == .orderedAscending }
         guard let index = videos.firstIndex(of: current), index + 1 < videos.count else { return nil }
         return videos[index + 1]
@@ -274,7 +274,8 @@ enum Series {
     /// The folder is walked with Next from the video no other leads to, so the order is the one
     /// Next uses (Finder's, or episode numbers such as 第十集).
     static func startingPoint(in names: [String], started: Set<String>) -> String? {
-        let videos = names.filter(VideoKind.isVideoName)
+        let real = names.filter { VideoKind.isVideoName($0) && !isSample($0) }
+        let videos = (real.isEmpty ? names.filter(VideoKind.isVideoName) : real)
             .sorted { $0.localizedStandardCompare($1) == .orderedAscending }
         let followers = Set(videos.compactMap { next(after: $0, in: names) })
         var order: [String] = []
@@ -291,6 +292,11 @@ enum Series {
         guard let names = try? FileManager.default.contentsOfDirectory(atPath: folder.path),
               let name = next(after: url.lastPathComponent, in: names) else { return nextSeason(after: url) }
         return folder.appendingPathComponent(name)
+    }
+
+    /// "Show.S01E01.sample.mkv", the half-minute taster that comes with some downloads, is no episode.
+    static func isSample(_ name: String) -> Bool {
+        (name as NSString).deletingPathExtension.range(of: #"(?i)(^|[ ._\-(\[])sample[)\]]?$"#, options: .regularExpression) != nil
     }
 
     /// The video Next would come from: so back and forward always follow the same order,

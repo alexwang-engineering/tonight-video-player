@@ -305,6 +305,7 @@ enum SelfTest {
         check(Subtitles.parse("WEBVTT\n\n00:00:01.000 --> 00:00:02.000\nso<00:00:01.480><c> this</c> <3\n").first?.text == "so this <3", "the word times in YouTube captions are not shown")
         check(Subtitles.withoutSounds("[DOOR CREAKS]\nJOHN: Hello (sighs) you") == "JOHN: Hello you" && Subtitles.withoutSounds("- [music]") == "" && Subtitles.withoutSounds("...") == "...",
               "sound descriptions can be left out")
+        check(Series.next(after: "E1.mkv", in: ["E1.mkv", "E1-sample.mkv", "E2.mkv", "sample.mkv"]) == "E2.mkv" && !Series.isSample("Free Sample Day.mp4"), "a sample is not the next episode")
         // Tonight
         check(Tonight.pointsPerMinute(longest: 10, width: 700) == 14, "short bars keep the full scale")
         check(Tonight.pointsPerMinute(longest: 100, width: 700) == 7, "long bars shrink to fit the width")
