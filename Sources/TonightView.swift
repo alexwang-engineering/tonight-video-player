@@ -96,6 +96,7 @@ final class TonightRow: NSView {
     /// At the speed this series is watched at, so the clock time it ends is the real one.
     var minutesLeft: Double { max(0, entry.duration - entry.position) / 60 / Double(speed) }
     private let speed: Float
+    private var fullName = ""
     var totalMinutes: Double { minutesLeft + (nextMinutes ?? 0) }
 
     init(entry: ResumeStore.Entry) {
@@ -110,10 +111,12 @@ final class TonightRow: NSView {
         picture.layer?.masksToBounds = true
         picture.layer?.backgroundColor = Palette.rgb(0xFFFFFF, 0.06).cgColor
         picture.layer?.contentsGravity = .resizeAspectFill
-        name.stringValue = displayName(URL(fileURLWithPath: entry.path))
+        fullName = displayName(URL(fileURLWithPath: entry.path))
+        name.stringValue = fullName
         name.font = Typeface.text(16, .semibold)
         name.textColor = Palette.ink
-        name.lineBreakMode = .byTruncatingMiddle
+        name.lineBreakMode = .byWordWrapping
+        name.cell?.wraps = true
         name.toolTip = (entry.path as NSString).lastPathComponent   // the whole file name on hover
         stopped.stringValue = entry.position > 0 ? "Stopped at \(formatTime(entry.position))" : "Next episode"
         stopped.font = Typeface.figures(13)
@@ -198,15 +201,17 @@ final class TonightRow: NSView {
         }
         fullLabel = text
         label.attributedStringValue = text
-        setAccessibilityLabel("Carry on with \(name.stringValue). \(text.string).")
+        setAccessibilityLabel("Carry on with \(fullName). \(text.string).")
         needsLayout = true
     }
 
     override func layout() {
         super.layout()
         picture.frame = NSRect(x: 0, y: (bounds.height - 72) / 2, width: 128, height: 72)
-        name.frame = NSRect(x: 144, y: bounds.height / 2 - 22, width: axisX - 156, height: 21)
-        stopped.frame = NSRect(x: 144, y: bounds.height / 2 + 2, width: axisX - 156, height: 18)
+        let nameWidth = axisX - 156
+        let twoLines = fitName(width: nameWidth) > 1
+        name.frame = NSRect(x: 144, y: bounds.height / 2 - (twoLines ? 32 : 22), width: nameWidth, height: twoLines ? 42 : 21)
+        stopped.frame = NSRect(x: 144, y: bounds.height / 2 + (twoLines ? 12 : 2), width: nameWidth, height: 18)
         let width = max(6, CGFloat(minutesLeft) * scale)
         bar.frame = NSRect(x: axisX, y: (bounds.height - 34) / 2, width: width, height: 34)
         bar.layer?.cornerRadius = min(17, width / 2)
@@ -227,6 +232,23 @@ final class TonightRow: NSView {
         }
         label.frame = NSRect(x: labelX, y: (bounds.height - label.frame.height) / 2,
                              width: max(0, min(label.frame.width, bounds.width - labelX)), height: label.frame.height)
+    }
+
+    /// Long names take two lines. One longer still is cut in the middle, as its end often has the episode.
+    private func fitName(width: CGFloat) -> Int {
+        func lines(_ text: String) -> Int {
+            name.stringValue = text
+            return Int(((name.cell?.cellSize(forBounds: NSRect(x: 0, y: 0, width: width, height: 1000)).height ?? 19) / 19).rounded())
+        }
+        name.maximumNumberOfLines = 0   // or it never measures more than two
+        defer { name.maximumNumberOfLines = 2 }
+        var count = lines(fullName)
+        var keep = fullName.count / 2
+        while count > 2, keep > 4 {
+            keep -= 1
+            count = lines(fullName.prefix(keep) + "…" + fullName.suffix(keep))
+        }
+        return count
     }
 
     override func draw(_ dirtyRect: NSRect) {
