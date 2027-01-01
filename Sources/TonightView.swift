@@ -179,6 +179,9 @@ final class TonightRow: NSView {
         picture.layer?.borderColor = Palette.ink.cgColor
     }
 
+    /// The width of "1 hr 20 min left · ends 23:10", which is what the row is for and is never cut off.
+    var endsWidth: CGFloat { ceil(shortLabel?.size().width ?? 0) }
+
     /// `axisX` is where "now" is, in this row's own coordinates; `scale` is points per minute.
     func place(axisX: CGFloat, scale: CGFloat, now: Date) {
         self.axisX = axisX
@@ -462,7 +465,8 @@ final class TonightView: NSView {
             rows.first?.isFirst = true
         }
         let rowWidth = bounds.width - 2 * side
-        let labelRoom: CGFloat = rows.contains { $0.nextMinutes != nil } ? 330 : 190
+        rows.forEach { $0.place(axisX: nameColumn, scale: currentScale, now: now) }   // sets the words, which say how much room they need
+        let labelRoom = max(rows.contains { $0.nextMinutes != nil } ? 330 : 190, (rows.map(\.endsWidth).max() ?? 0) + 26)
         let longest = rows.map(\.totalMinutes).max() ?? 0
         let scale = CGFloat(Tonight.pointsPerMinute(longest: longest, width: Double(rowWidth - nameColumn - labelRoom)))
         for (index, row) in rows.enumerated() {
