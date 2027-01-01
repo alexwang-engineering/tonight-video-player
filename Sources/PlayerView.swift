@@ -166,9 +166,14 @@ final class RootView: NSView {
         ambient.onFrame = { [weak self] image in self?.field.show(image, animated: true) }
         // Closing the lid or sleeping the Mac pauses, so the video does not carry on by itself on waking.
         sleepObserver = NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.willSleepNotification, object: nil, queue: .main) { [weak self] _ in
-            guard let self, self.hasVideo else { return }
-            self.nextUp.hide()   // and no countdown to the next episode while nobody is there
-            if self.isPlaying { self.togglePlay() }   // pauses and saves the place
+            self?.pauseWhileAway()
+        }
+        // The same when the screen is locked or another user takes over: the sound would go on behind it.
+        NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.sessionDidResignActiveNotification, object: nil, queue: .main) { [weak self] _ in
+            self?.pauseWhileAway()
+        }
+        DistributedNotificationCenter.default().addObserver(forName: Notification.Name("com.apple.screenIsLocked"), object: nil, queue: .main) { [weak self] _ in
+            self?.pauseWhileAway()
         }
 
         NotificationCenter.default.addObserver(forName: ResumeStore.nextIsWaiting, object: nil, queue: .main) { [weak self] _ in self?.refreshTonight() }
@@ -179,6 +184,12 @@ final class RootView: NSView {
 
         showStart()
         nowPlaying = NowPlaying(player: player, root: self)
+    }
+
+    func pauseWhileAway() {
+        guard hasVideo else { return }
+        nextUp.hide()   // and no countdown to the next episode while nobody is there
+        if isPlaying { togglePlay() }   // pauses and saves the place
     }
 
     override var isFlipped: Bool { true }
