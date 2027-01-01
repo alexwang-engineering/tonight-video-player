@@ -406,7 +406,12 @@ final class TonightView: NSView {
         }
         clock.attributedStringValue = clockText
         clock.sizeToFit()
-        clock.frame.origin = NSPoint(x: bounds.width - side - clock.frame.width, y: heading.frame.maxY - clock.frame.height - 8)
+        if clock.frame.width > bounds.width - 2 * side - heading.frame.width - 24 {
+            // no room beside "This afternoon" in a small window: under the heading instead of over it
+            clock.frame.origin = NSPoint(x: bounds.width - side - clock.frame.width, y: heading.frame.maxY + 10)
+        } else {
+            clock.frame.origin = NSPoint(x: bounds.width - side - clock.frame.width, y: heading.frame.maxY - clock.frame.height - 8)
+        }
 
         let chart = showsChart
         footnote.isHidden = !chart
