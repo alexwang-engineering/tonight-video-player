@@ -266,8 +266,9 @@ enum Series {
     static func next(after current: String, in names: [String]) -> String? {
         let videos = names.filter { VideoKind.isVideoName($0) && ($0 == current || !isSample($0)) }
             .sorted { orderKey($0).localizedStandardCompare(orderKey($1)) == .orderedAscending }
-        guard let index = videos.firstIndex(of: current), index + 1 < videos.count else { return nil }
-        return videos[index + 1]
+        guard let index = videos.firstIndex(of: current) else { return nil }
+        // the same episode again in another format (E1.mkv, E1.mp4) is not the next one
+        return videos[(index + 1)...].first { !isSameVideo($0, current) }
     }
 
     /// Where to start in a folder: the first video stopped part-way, otherwise the first video.
@@ -294,6 +295,10 @@ enum Series {
         return folder.appendingPathComponent(name)
     }
 
+    private static func isSameVideo(_ a: String, _ b: String) -> Bool {
+        (a as NSString).deletingPathExtension.lowercased() == (b as NSString).deletingPathExtension.lowercased()
+    }
+
     /// "Show.S01E01.sample.mkv", the half-minute taster that comes with some downloads, is no episode.
     static func isSample(_ name: String) -> Bool {
         (name as NSString).deletingPathExtension.range(of: #"(?i)(^|[ ._\-(\[])sample[)\]]?$"#, options: .regularExpression) != nil
@@ -307,6 +312,10 @@ enum Series {
         let videos = names.filter(VideoKind.isVideoName).sorted { $0.localizedStandardCompare($1) == .orderedAscending }
         let guess = videos.firstIndex(of: current).flatMap { $0 > 0 ? [videos[$0 - 1]] : nil } ?? []
         let result = (guess + videos).first { $0 != current && next(after: $0, in: names) == current }
+            // nothing leads to the second format of an episode: what comes before the first one, then
+            ?? videos.first { isSameVideo($0, current) && $0 != current }.flatMap { twin in
+                videos.first { next(after: $0, in: names) == twin }
+            }
         lastPrevious = (names, current, result)
         return result
     }

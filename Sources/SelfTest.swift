@@ -306,6 +306,9 @@ enum SelfTest {
         check(Subtitles.withoutSounds("[DOOR CREAKS]\nJOHN: Hello (sighs) you") == "JOHN: Hello you" && Subtitles.withoutSounds("- [music]") == "" && Subtitles.withoutSounds("...") == "...",
               "sound descriptions can be left out")
         check(Series.next(after: "E1.mkv", in: ["E1.mkv", "E1-sample.mkv", "E2.mkv", "sample.mkv"]) == "E2.mkv" && !Series.isSample("Free Sample Day.mp4"), "a sample is not the next episode")
+        let twice = ["E1.mkv", "E1.mp4", "E2.mkv", "E2.mp4", "E3.mp4"]
+        check(Series.next(after: "E1.mkv", in: twice) == "E2.mkv" && Series.next(after: "E2.mp4", in: twice) == "E3.mp4" && Series.previous(before: "E2.mp4", in: twice)?.hasPrefix("E1.") == true,
+              "the same episode in another format is not the next one")
         // Tonight
         check(Tonight.pointsPerMinute(longest: 10, width: 700) == 14, "short bars keep the full scale")
         check(Tonight.pointsPerMinute(longest: 100, width: 700) == 7, "long bars shrink to fit the width")
