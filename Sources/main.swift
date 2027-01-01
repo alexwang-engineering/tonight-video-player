@@ -162,6 +162,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         subtitles.addItem(item("Play the Last Line Again", #selector(repeatLine), "r", []))
         subtitles.addItem(item("Show Subtitles Earlier", #selector(subtitlesEarlier), "[", [.command]))
         subtitles.addItem(item("Show Subtitles Later", #selector(subtitlesLater), "]", [.command]))
+        subtitles.addItem(item("Show Subtitles as Timed in the File", #selector(resetShift), "", []))
         subtitles.addItem(.separator())
         subtitles.addItem(item("Hide Sound Descriptions", #selector(toggleSounds), "", []))
         subtitles.addItem(item("Bigger Subtitles", #selector(biggerSubtitles), "+", [.command, .shift]))
@@ -318,6 +319,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         case #selector(toggleRoomLight): menuItem.state = Prefs.flag(Prefs.roomLight) ? .on : .off
         case #selector(nextFrame), #selector(previousFrame): return root?.canStepFrames ?? false
         case #selector(toggleFill): menuItem.state = Prefs.flag(Prefs.fillScreen) ? .on : .off
+        case #selector(resetShift): return root?.canResetSubtitleShift ?? false
         case #selector(toggleSounds): menuItem.state = Prefs.flag(Prefs.hideSounds) ? .on : .off
         case #selector(toggleAutoNext): menuItem.state = Prefs.flag(Prefs.autoNext) ? .on : .off
         default: break
@@ -386,6 +388,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
     @objc private func chooseSidecar(_ sender: NSMenuItem) { root?.chooseSidecar(sender.tag) }
     @objc private func subtitlesOff() { root?.subtitlesOff() }
     @objc private func repeatLine() { root?.repeatLine() }
+    @objc private func resetShift() { root?.resetSubtitleShift() }
     @objc private func subtitlesEarlier() { root?.shiftSubtitles(later: false) }
     @objc private func subtitlesLater() { root?.shiftSubtitles(later: true) }
     @objc private func biggerSubtitles() { root?.changeSubtitleSize(by: 0.1) }

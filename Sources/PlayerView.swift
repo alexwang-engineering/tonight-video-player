@@ -822,6 +822,17 @@ final class RootView: NSView {
         note(Subtitles.delayLabel(subtitleDelay))
     }
 
+    var canResetSubtitleShift: Bool { canShiftSubtitles && subtitleDelay != 0 }
+
+    /// Undoes all the shifting at once.
+    func resetSubtitleShift() {
+        guard canResetSubtitleShift else { return }
+        subtitleDelay = 0
+        renderSubtitle(Subtitles.cue(at: player.currentTime().seconds, in: cues)?.text)
+        if let subtitleFile { subtitleDelays.set(nil, for: subtitleFile) }
+        note(Subtitles.delayLabel(0))
+    }
+
     /// What did they say? Plays the last subtitle line again.
     func repeatLine() {
         guard hasVideo, let start = Subtitles.lineStart(before: player.currentTime().seconds - subtitleDelay, in: cues) else { return }
