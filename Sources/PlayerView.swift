@@ -47,6 +47,7 @@ final class RootView: NSView {
     private var clockObserver: Any?
     private var lastAutosave = Date.distantPast
     private var jumps = JumpBack()
+    private var brokeOff = false
     private var endObserver: NSObjectProtocol?
     private var breakObserver: NSObjectProtocol?
     private var idleTimer: Timer?
@@ -436,7 +437,16 @@ final class RootView: NSView {
             return
         }
 
+        // Opened again while it is on (from Finder, say): carry on, rather than start over from the saved place.
+        if url == currentURL, !brokeOff, let item = player.currentItem, item.status == .readyToPlay,
+           !NextUpPanel.isAtEnd(position: player.currentTime().seconds, duration: item.duration.seconds) {
+            nextUp.hide()
+            player.rate = speed
+            return
+        }
+
         rememberPosition()
+        brokeOff = false
         if sleepChoice < 0 { sleepChoice = 0 }   // "End of This Video" was about the one you left
         nextUp.hide()
         currentURL = url
@@ -673,6 +683,7 @@ final class RootView: NSView {
     /// The file stopped being readable part-way: its disk was unplugged, or the rest of it is damaged.
     private func videoBrokeOff() {
         guard let url = currentURL else { return }
+        brokeOff = true
         player.pause()
         rememberPosition()
         note(FileManager.default.fileExists(atPath: url.path)
