@@ -717,7 +717,7 @@ final class RootView: NSView {
         Thumbnails.forget(path: ResumeStore.key(url))
         resume.waitForNext(after: url)
         if let next = Series.next(after: url) {
-            nextUp.show(next: next, seconds: Prefs.flag(Prefs.autoNext) ? 8 : 0)
+            nextUp.show(next: next, after: url, seconds: Prefs.flag(Prefs.autoNext) ? 8 : 0)
             needsLayout = true
             note("Finished \(displayName(url))")
         } else {
