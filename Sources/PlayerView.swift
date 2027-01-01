@@ -1028,22 +1028,14 @@ final class RootView: NSView {
         // (a subtitle file with the same name next to it is then picked up by itself)
         for url in Series.inOrder(urls) {
             if (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true {
-                if hovering, let names = try? FileManager.default.contentsOfDirectory(atPath: url.path) {
-                    if names.contains(where: VideoKind.isVideoName) { return url }
-                } else if let video = video(in: url) { return video }
+                if hovering {
+                    if Series.holdsVideo(url) { return url }
+                } else if let video = Series.video(in: url, started: Set(resume.entries().map(\.path))) { return video }
             } else if VideoKind.isVideo(url) {
                 return url
             }
         }
         return hasVideo ? urls.first { Subtitles.extensions.contains($0.pathExtension.lowercased()) } : nil
-    }
-
-    /// A folder dropped on the window: the episode to carry on with there, or else its first video.
-    private func video(in folder: URL) -> URL? {
-        guard let names = try? FileManager.default.contentsOfDirectory(atPath: folder.path) else { return nil }
-        let saved = Set(resume.entries().map(\.path))   // read once: this runs while a drag hovers
-        let started = Set(names.filter { saved.contains(ResumeStore.key(folder.appendingPathComponent($0))) })
-        return Series.startingPoint(in: names, started: started).map { folder.appendingPathComponent($0) }
     }
 
     override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
