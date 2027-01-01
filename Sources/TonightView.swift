@@ -282,7 +282,7 @@ final class TonightRow: NSView {
         let rows = superview?.subviews.compactMap { $0 as? TonightRow } ?? []
         guard let index = rows.firstIndex(of: self) else { return }
         let next = index + (below ? 1 : -1)
-        if rows.indices.contains(next) { window?.makeFirstResponder(rows[next]) }
+        if rows.indices.contains(next) { window?.makeFirstResponder(rows[next]) } else { (superview as? TonightView)?.focusBeyond(below: below) }
     }
     override func accessibilityPerformPress() -> Bool { onOpen?(entry.path); return true }
     @objc private func watchedSelf() { onWatched?(entry.path) }
@@ -392,6 +392,16 @@ final class TonightView: NSView {
     private var showsChart: Bool { message == nil && !entries.isEmpty }
 
     private var visibleRange: Range<Int> { Tonight.visibleRows(count: entries.count, fit: fittingRows, offset: firstRow) }
+
+    /// Down on the last row shown, or Up on the first: moves the list one on and selects the video that appears.
+    func focusBeyond(below: Bool) {
+        let range = Tonight.visibleRows(count: entries.count, fit: fittingRows, offset: visibleRange.lowerBound + (below ? 1 : -1))
+        guard range != visibleRange else { return }
+        firstRow = range.lowerBound
+        needsLayout = true
+        layoutSubtreeIfNeeded()
+        if let row = below ? rows.last : rows.first { window?.makeFirstResponder(row) }
+    }
 
     /// The wheel or trackpad moves the list a row at a time when not every video fits.
     override func scrollWheel(with event: NSEvent) {
