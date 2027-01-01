@@ -575,6 +575,22 @@ enum Tonight {
         return min(maximum, width / minutes)
     }
 
+    /// The marks to draw: every half hour, or only every hour, two, … when `spacing`, the points
+    /// between half hours, leaves no room for their times side by side. Bedtime is always one of them.
+    static func marks(after now: Date, within minutes: Double, spacing: Double, bedtime: Date? = nil, calendar: Calendar = .current) -> [Date] {
+        let room = 62.0, all = halfHours(after: now, within: minutes, calendar: calendar)
+        let step = [1, 2, 4, 6, 8, 12].first { Double($0) * spacing >= room } ?? 24
+        return all.filter { mark in
+            if let bedtime {
+                let away = mark.timeIntervalSince(bedtime) / 1800 * spacing
+                if abs(away) < 1 { return true }
+                if away > -room, away < room + 20 { return false }
+            }
+            let parts = calendar.dateComponents([.hour, .minute], from: mark)
+            return ((parts.hour ?? 0) * 2 + (parts.minute ?? 0) / 30) % step == 0
+        }
+    }
+
     /// The half-hour marks after `now` and up to `minutes` later (21:37 → 22:00, 22:30 …).
     static func halfHours(after now: Date, within minutes: Double, calendar: Calendar = .current) -> [Date] {
         guard minutes > 0 else { return [] }

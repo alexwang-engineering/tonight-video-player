@@ -487,11 +487,11 @@ final class TonightView: NSView {
         }
         let tickFont = Typeface.figures(13, .medium)
         let bed = bedtime
-        for mark in Tonight.halfHours(after: now, within: span) {
+        for mark in Tonight.marks(after: now, within: span, spacing: 30 * Double(currentScale), bedtime: bed) {
             let x = axisX + CGFloat(mark.timeIntervalSince(now) / 60) * currentScale
             guard x < bounds.width - side - 30 else { continue }
             let isBedtime = bed.map { abs($0.timeIntervalSince(mark)) < 60 } ?? false
-            (isBedtime ? Palette.ink : Palette.faint).setFill()
+            (isBedtime ? Palette.rgb(0xE9EDF3, 0.4) : Palette.faint).setFill()   // behind the words on the bars, so not too bright
             NSRect(x: x, y: top + 16, width: isBedtime ? 2 : 1, height: bottom - top - 16).fill()
             ((isBedtime ? "Bed " : "") + Tonight.clock(mark) as NSString).draw(at: NSPoint(x: x + 7, y: top + 14),
                                                    withAttributes: [.font: tickFont, .foregroundColor: isBedtime ? Palette.ink : Palette.softInk])

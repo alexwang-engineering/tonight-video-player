@@ -313,6 +313,8 @@ enum SelfTest {
         check(Tonight.bedtimes.first == -1 && Tonight.bedtimes.last == 120 && Tonight.bedtimes.contains(0), "bedtimes run past midnight")
         let marks = Tonight.halfHours(after: evening, within: 60, calendar: london).map { london.component(.minute, from: $0) }
         check(marks == [0, 30], "half-hour marks after 21:37 are 22:00 and 22:30")
+        check(Tonight.marks(after: evening, within: 120, spacing: 100, calendar: london).count == 4 && Tonight.marks(after: evening, within: 600, spacing: 20, calendar: london).map { london.component(.hour, from: $0) } == [22, 0, 2, 4, 6],
+              "a long evening has fewer marks, so their times stay apart")
         let onTheHour = london.date(from: DateComponents(year: 2026, month: 12, day: 13, hour: 22, minute: 0))!
         check(Tonight.halfHours(after: onTheHour, within: 30, calendar: london).count == 1, "a mark exactly now is skipped")
         check(Tonight.clock(evening.addingTimeInterval(7 * 60), locale: Locale(identifier: "en_GB")).hasPrefix("21:44"), "ends at 21:44")
