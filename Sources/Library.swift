@@ -360,6 +360,8 @@ enum Subtitles {
             // some files break lines with <br> or \N; dropping those would run two words together
             let written = lines[(timing + 1)...].joined(separator: "\n")
                 .replacingOccurrences(of: #"\s*(<br\s*/?>|\\N)\s*"#, with: "\n", options: [.regularExpression, .caseInsensitive])
+                // captions saved from YouTube time every word: "so<00:00:01.480><c> this</c>"
+                .replacingOccurrences(of: #"<\d[\d:.]*>"#, with: "", options: .regularExpression)
             let body = decodeEntities(stripTags(written))
                 .trimmingCharacters(in: .whitespacesAndNewlines)
             if !body.isEmpty { cues.append(SubtitleCue(start: start, end: end, text: body)) }
