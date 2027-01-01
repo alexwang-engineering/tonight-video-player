@@ -58,7 +58,7 @@ warning. To update later: `git pull && ./build.sh --install`.
 - **Plain errors**: when macOS cannot read a file, it says which kind of file
   works instead.
 - **No network**: no accounts, no analytics, no update checks.
-- Native AppKit and AVFoundation, about 1,900 lines of Swift, built with
+- Native AppKit and AVFoundation, about 4,500 lines of Swift, built with
   `swiftc` alone, with a self-test that `build.sh` runs on every build.
 
 ## How it works
@@ -78,7 +78,14 @@ where you stopped (cached in Application Support).
   would be finished by.
 - **The heading follows the time of day**: "This morning", "This afternoon",
   then "Tonight" from 5 pm until early morning.
-- Click a row or press Return to carry on; right-click to remove it.
+- Click a row or press Return to carry on; right-click to remove it, mark it as
+  watched or show it in Finder.
+- **The next episode waits here** when one ends, if its name continues the last one.
+- **Bedtime** (View → Bedtime) draws a line on the evening, and the heading says
+  how many videos fit before it.
+- A video that is renamed or moved keeps its place. Videos on a disk that is not
+  connected are mentioned, and come back with the disk.
+- Bars and end times use the speed you watch that series at.
 
 When nothing is half-watched, the screen says so and offers one button:
 
@@ -118,7 +125,14 @@ change the volume, Command-Right opens the next video in the folder,
 Command-Delete goes back to Tonight. Speed goes from 0.5× to 2×. Full screen and
 picture in picture work. Command-O opens a video (File › Open Recent keeps the
 last 8), Shift-Command-S chooses a subtitle file, Shift-Command-+ and
-Shift-Command-− resize the subtitles, and Control-Command-F is full screen.
+Shift-Command-− resize the subtitles, and F or Control-Command-F is full screen.
+Shift with Left or Right skips a minute, R plays the last subtitle line again,
+Home starts from the beginning, and Shift-Command-J goes back to where you were
+before a big jump.
+
+The speed, soundtrack and the video's own subtitles you pick are kept for the
+whole series. Playback pauses when the Mac sleeps, the screen is locked or the
+headphones go away.
 
 ### Next episode
 

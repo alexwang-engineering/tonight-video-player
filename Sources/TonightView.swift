@@ -96,6 +96,7 @@ final class TonightRow: NSView {
     /// At the speed this series is watched at, so the clock time it ends is the real one.
     var minutesLeft: Double { max(0, entry.duration - entry.position) / 60 / Double(speed) }
     private let speed: Float
+    private var fullName = ""
     var totalMinutes: Double { minutesLeft + (nextMinutes ?? 0) }
 
     init(entry: ResumeStore.Entry) {
@@ -110,11 +111,13 @@ final class TonightRow: NSView {
         picture.layer?.masksToBounds = true
         picture.layer?.backgroundColor = Palette.rgb(0xFFFFFF, 0.06).cgColor
         picture.layer?.contentsGravity = .resizeAspectFill
-        name.stringValue = displayName(URL(fileURLWithPath: entry.path))
+        fullName = displayName(URL(fileURLWithPath: entry.path))
+        name.stringValue = fullName
         name.font = Typeface.text(16, .semibold)
         name.textColor = Palette.ink
-        name.lineBreakMode = .byTruncatingMiddle
-        name.toolTip = name.stringValue   // long names are cut in the middle; the whole name on hover
+        name.lineBreakMode = .byWordWrapping
+        name.cell?.wraps = true
+        name.toolTip = (entry.path as NSString).lastPathComponent   // the whole file name on hover
         stopped.stringValue = entry.position > 0 ? "Stopped at \(formatTime(entry.position))" : "Next episode"
         stopped.font = Typeface.figures(13)
         stopped.textColor = Palette.softInk
@@ -140,9 +143,10 @@ final class TonightRow: NSView {
 
         setAccessibilityElement(true)
         setAccessibilityRole(.button)
-        setAccessibilityCustomActions([NSAccessibilityCustomAction(name: "Remove from Tonight") { [weak self] in
-            self?.removeSelf(); return true
-        }])
+        // VoiceOver: everything in the right-click menu
+        setAccessibilityCustomActions((menu?.items ?? []).compactMap { item in
+            item.action.map { NSAccessibilityCustomAction(name: item.title, target: self, selector: $0) }
+        })
         refreshStyle()
 
         // not started yet: a frame from a little way in, as the first one is often black
@@ -179,6 +183,9 @@ final class TonightRow: NSView {
         picture.layer?.borderColor = Palette.ink.cgColor
     }
 
+    /// The width of "1 hr 20 min left · ends 23:10", which is what the row is for and is never cut off.
+    var endsWidth: CGFloat { ceil(shortLabel?.size().width ?? 0) }
+
     /// `axisX` is where "now" is, in this row's own coordinates; `scale` is points per minute.
     func place(axisX: CGFloat, scale: CGFloat, now: Date) {
         self.axisX = axisX
@@ -195,21 +202,25 @@ final class TonightRow: NSView {
         }
         fullLabel = text
         label.attributedStringValue = text
-        setAccessibilityLabel("Carry on with \(name.stringValue). \(text.string).")
+        setAccessibilityLabel("Carry on with \(fullName). \(text.string).")
         needsLayout = true
     }
 
     override func layout() {
         super.layout()
         picture.frame = NSRect(x: 0, y: (bounds.height - 72) / 2, width: 128, height: 72)
-        name.frame = NSRect(x: 144, y: bounds.height / 2 - 22, width: axisX - 156, height: 21)
-        stopped.frame = NSRect(x: 144, y: bounds.height / 2 + 2, width: axisX - 156, height: 18)
+        let nameWidth = axisX - 156
+        let twoLines = fitName(width: nameWidth) > 1
+        name.frame = NSRect(x: 144, y: bounds.height / 2 - (twoLines ? 32 : 22), width: nameWidth, height: twoLines ? 42 : 21)
+        stopped.frame = NSRect(x: 144, y: bounds.height / 2 + (twoLines ? 12 : 2), width: nameWidth, height: 18)
         let width = max(6, CGFloat(minutesLeft) * scale)
         bar.frame = NSRect(x: axisX, y: (bounds.height - 34) / 2, width: width, height: 34)
+        bar.layer?.cornerRadius = min(17, width / 2)
         var labelX = bar.frame.maxX + 12
         if let nextMinutes {
             let rect = NSRect(x: bar.frame.maxX + 4, y: bar.frame.minY + 0.75, width: max(6, CGFloat(nextMinutes) * scale), height: 32.5)
-            nextBar.path = CGPath(roundedRect: rect, cornerWidth: 16, cornerHeight: 16, transform: nil)
+            let corner = min(16, rect.width / 2)
+            nextBar.path = CGPath(roundedRect: rect, cornerWidth: corner, cornerHeight: corner, transform: nil)
             labelX = rect.maxX + 12
         } else {
             nextBar.path = nil
@@ -222,6 +233,23 @@ final class TonightRow: NSView {
         }
         label.frame = NSRect(x: labelX, y: (bounds.height - label.frame.height) / 2,
                              width: max(0, min(label.frame.width, bounds.width - labelX)), height: label.frame.height)
+    }
+
+    /// Long names take two lines. One longer still is cut in the middle, as its end often has the episode.
+    private func fitName(width: CGFloat) -> Int {
+        func lines(_ text: String) -> Int {
+            name.stringValue = text
+            return Int(((name.cell?.cellSize(forBounds: NSRect(x: 0, y: 0, width: width, height: 1000)).height ?? 19) / 19).rounded())
+        }
+        name.maximumNumberOfLines = 0   // or it never measures more than two
+        defer { name.maximumNumberOfLines = 2 }
+        var count = lines(fullName)
+        var keep = fullName.count / 2
+        while count > 2, keep > 4 {
+            keep -= 1
+            count = lines(fullName.prefix(keep) + "…" + fullName.suffix(keep))
+        }
+        return count
     }
 
     override func draw(_ dirtyRect: NSRect) {
@@ -255,7 +283,7 @@ final class TonightRow: NSView {
         let rows = superview?.subviews.compactMap { $0 as? TonightRow } ?? []
         guard let index = rows.firstIndex(of: self) else { return }
         let next = index + (below ? 1 : -1)
-        if rows.indices.contains(next) { window?.makeFirstResponder(rows[next]) }
+        if rows.indices.contains(next) { window?.makeFirstResponder(rows[next]) } else { (superview as? TonightView)?.focusBeyond(below: below) }
     }
     override func accessibilityPerformPress() -> Bool { onOpen?(entry.path); return true }
     @objc private func watchedSelf() { onWatched?(entry.path) }
@@ -366,6 +394,16 @@ final class TonightView: NSView {
 
     private var visibleRange: Range<Int> { Tonight.visibleRows(count: entries.count, fit: fittingRows, offset: firstRow) }
 
+    /// Down on the last row shown, or Up on the first: moves the list one on and selects the video that appears.
+    func focusBeyond(below: Bool) {
+        let range = Tonight.visibleRows(count: entries.count, fit: fittingRows, offset: visibleRange.lowerBound + (below ? 1 : -1))
+        guard range != visibleRange else { return }
+        firstRow = range.lowerBound
+        needsLayout = true
+        layoutSubtreeIfNeeded()
+        if let row = below ? rows.last : rows.first { window?.makeFirstResponder(row) }
+    }
+
     /// The wheel or trackpad moves the list a row at a time when not every video fits.
     override func scrollWheel(with event: NSEvent) {
         guard showsChart, entries.count > fittingRows else { return super.scrollWheel(with: event) }
@@ -401,7 +439,12 @@ final class TonightView: NSView {
         }
         clock.attributedStringValue = clockText
         clock.sizeToFit()
-        clock.frame.origin = NSPoint(x: bounds.width - side - clock.frame.width, y: heading.frame.maxY - clock.frame.height - 8)
+        if clock.frame.width > bounds.width - 2 * side - heading.frame.width - 24 {
+            // no room beside "This afternoon" in a small window: under the heading instead of over it
+            clock.frame.origin = NSPoint(x: bounds.width - side - clock.frame.width, y: heading.frame.maxY + 10)
+        } else {
+            clock.frame.origin = NSPoint(x: bounds.width - side - clock.frame.width, y: heading.frame.maxY - clock.frame.height - 8)
+        }
 
         let chart = showsChart
         footnote.isHidden = !chart
@@ -460,7 +503,8 @@ final class TonightView: NSView {
             rows.first?.isFirst = true
         }
         let rowWidth = bounds.width - 2 * side
-        let labelRoom: CGFloat = rows.contains { $0.nextMinutes != nil } ? 330 : 190
+        rows.forEach { $0.place(axisX: nameColumn, scale: currentScale, now: now) }   // sets the words, which say how much room they need
+        let labelRoom = max(rows.contains { $0.nextMinutes != nil } ? 330 : 190, (rows.map(\.endsWidth).max() ?? 0) + 26)
         let longest = rows.map(\.totalMinutes).max() ?? 0
         let scale = CGFloat(Tonight.pointsPerMinute(longest: longest, width: Double(rowWidth - nameColumn - labelRoom)))
         for (index, row) in rows.enumerated() {
@@ -487,11 +531,11 @@ final class TonightView: NSView {
         }
         let tickFont = Typeface.figures(13, .medium)
         let bed = bedtime
-        for mark in Tonight.halfHours(after: now, within: span) {
+        for mark in Tonight.marks(after: now, within: span, spacing: 30 * Double(currentScale), bedtime: bed) {
             let x = axisX + CGFloat(mark.timeIntervalSince(now) / 60) * currentScale
             guard x < bounds.width - side - 30 else { continue }
             let isBedtime = bed.map { abs($0.timeIntervalSince(mark)) < 60 } ?? false
-            (isBedtime ? Palette.ink : Palette.faint).setFill()
+            (isBedtime ? Palette.rgb(0xE9EDF3, 0.4) : Palette.faint).setFill()   // behind the words on the bars, so not too bright
             NSRect(x: x, y: top + 16, width: isBedtime ? 2 : 1, height: bottom - top - 16).fill()
             ((isBedtime ? "Bed " : "") + Tonight.clock(mark) as NSString).draw(at: NSPoint(x: x + 7, y: top + 14),
                                                    withAttributes: [.font: tickFont, .foregroundColor: isBedtime ? Palette.ink : Palette.softInk])
@@ -565,7 +609,10 @@ final class NextUpPanel: NSVisualEffectView {
 
     required init?(coder: NSCoder) { fatalError("not used") }
 
-    func show(next url: URL, seconds: Int) {
+    func show(next url: URL, after current: URL? = nil, seconds: Int) {
+        let folder = url.deletingLastPathComponent()
+        let isNewSeason = current.map { $0.deletingLastPathComponent().path != folder.path } ?? false
+        label.stringValue = isNewSeason ? "Up next, in \(folder.lastPathComponent)" : "Up next in this folder"
         name.stringValue = displayName(url)
         secondsLeft = seconds
         countdown.stringValue = seconds > 0 ? "Starts in \(seconds) seconds" : "Press Play now when you are ready"

@@ -300,6 +300,15 @@ enum SelfTest {
               && Tonight.elsewhereLabel(["A", "B", "B"]) == "3 more on 2 disks that are not connected.", "videos on a disk that is not connected are mentioned")
         let lines = [SubtitleCue(start: 10, end: 12, text: "a"), SubtitleCue(start: 20, end: 22, text: "b")]
         check(Subtitles.lineStart(before: 24, in: lines) == 20 && Subtitles.lineStart(before: 20.4, in: lines) == 10 && Subtitles.lineStart(before: 5, in: lines) == nil, "the last line again, then the one before")
+        check(shown("/v/Films/The.Show.S01E02.1080p.WEB-DL.x264-GRP.mkv") == "The Show S01E02" && shown("/v/Films/A Film (2019) [1080p] [BluRay].mp4") == "A Film (2019)"
+              && shown("/v/Films/My trip 2.0.mp4") == "My trip 2.0" && shown("/v/Films/1080p test.mp4") == "1080p test", "names leave out how the file was made")
+        check(Subtitles.parse("WEBVTT\n\n00:00:01.000 --> 00:00:02.000\nso<00:00:01.480><c> this</c> <3\n").first?.text == "so this <3", "the word times in YouTube captions are not shown")
+        check(Subtitles.withoutSounds("[DOOR CREAKS]\nJOHN: Hello (sighs) you") == "JOHN: Hello you" && Subtitles.withoutSounds("- [music]") == "" && Subtitles.withoutSounds("...") == "...",
+              "sound descriptions can be left out")
+        check(Series.next(after: "E1.mkv", in: ["E1.mkv", "E1-sample.mkv", "E2.mkv", "sample.mkv"]) == "E2.mkv" && !Series.isSample("Free Sample Day.mp4"), "a sample is not the next episode")
+        let twice = ["E1.mkv", "E1.mp4", "E2.mkv", "E2.mp4", "E3.mp4"]
+        check(Series.next(after: "E1.mkv", in: twice) == "E2.mkv" && Series.next(after: "E2.mp4", in: twice) == "E3.mp4" && Series.previous(before: "E2.mp4", in: twice)?.hasPrefix("E1.") == true,
+              "the same episode in another format is not the next one")
         // Tonight
         check(Tonight.pointsPerMinute(longest: 10, width: 700) == 14, "short bars keep the full scale")
         check(Tonight.pointsPerMinute(longest: 100, width: 700) == 7, "long bars shrink to fit the width")
@@ -313,6 +322,8 @@ enum SelfTest {
         check(Tonight.bedtimes.first == -1 && Tonight.bedtimes.last == 120 && Tonight.bedtimes.contains(0), "bedtimes run past midnight")
         let marks = Tonight.halfHours(after: evening, within: 60, calendar: london).map { london.component(.minute, from: $0) }
         check(marks == [0, 30], "half-hour marks after 21:37 are 22:00 and 22:30")
+        check(Tonight.marks(after: evening, within: 120, spacing: 100, calendar: london).count == 4 && Tonight.marks(after: evening, within: 600, spacing: 20, calendar: london).map { london.component(.hour, from: $0) } == [22, 0, 2, 4, 6],
+              "a long evening has fewer marks, so their times stay apart")
         let onTheHour = london.date(from: DateComponents(year: 2026, month: 12, day: 13, hour: 22, minute: 0))!
         check(Tonight.halfHours(after: onTheHour, within: 30, calendar: london).count == 1, "a mark exactly now is skipped")
         check(Tonight.clock(evening.addingTimeInterval(7 * 60), locale: Locale(identifier: "en_GB")).hasPrefix("21:44"), "ends at 21:44")
