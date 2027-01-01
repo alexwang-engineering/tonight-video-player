@@ -52,6 +52,7 @@ final class RootView: NSView {
     private var breakObserver: NSObjectProtocol?
     private var idleTimer: Timer?
     private var nowPlaying: NowPlaying?
+    private var audioDevice: AudioDevice?
     private var noteTimer: Timer?
     private var occlusionObserver: NSObjectProtocol?
     private var downloadTimer: Timer?
@@ -184,6 +185,13 @@ final class RootView: NSView {
 
         showStart()
         nowPlaying = NowPlaying(player: player, root: self)
+        audioDevice = AudioDevice { [weak self] in self?.soundDeviceGone() }
+    }
+
+    func soundDeviceGone() {
+        guard hasVideo, isPlaying else { return }
+        togglePlay()
+        note("Paused, as the headphones or speaker went away. Space plays on.")
     }
 
     func pauseWhileAway() {
