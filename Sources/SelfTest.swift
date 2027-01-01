@@ -300,6 +300,8 @@ enum SelfTest {
               && Tonight.elsewhereLabel(["A", "B", "B"]) == "3 more on 2 disks that are not connected.", "videos on a disk that is not connected are mentioned")
         let lines = [SubtitleCue(start: 10, end: 12, text: "a"), SubtitleCue(start: 20, end: 22, text: "b")]
         check(Subtitles.lineStart(before: 24, in: lines) == 20 && Subtitles.lineStart(before: 20.4, in: lines) == 10 && Subtitles.lineStart(before: 5, in: lines) == nil, "the last line again, then the one before")
+        check(shown("/v/Films/The.Show.S01E02.1080p.WEB-DL.x264-GRP.mkv") == "The Show S01E02" && shown("/v/Films/A Film (2019) [1080p] [BluRay].mp4") == "A Film (2019)"
+              && shown("/v/Films/My trip 2.0.mp4") == "My trip 2.0" && shown("/v/Films/1080p test.mp4") == "1080p test", "names leave out how the file was made")
         // Tonight
         check(Tonight.pointsPerMinute(longest: 10, width: 700) == 14, "short bars keep the full scale")
         check(Tonight.pointsPerMinute(longest: 100, width: 700) == 7, "long bars shrink to fit the width")

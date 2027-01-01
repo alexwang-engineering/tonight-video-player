@@ -114,7 +114,7 @@ final class TonightRow: NSView {
         name.font = Typeface.text(16, .semibold)
         name.textColor = Palette.ink
         name.lineBreakMode = .byTruncatingMiddle
-        name.toolTip = name.stringValue   // long names are cut in the middle; the whole name on hover
+        name.toolTip = (entry.path as NSString).lastPathComponent   // the whole file name on hover
         stopped.stringValue = entry.position > 0 ? "Stopped at \(formatTime(entry.position))" : "Next episode"
         stopped.font = Typeface.figures(13)
         stopped.textColor = Palette.softInk
