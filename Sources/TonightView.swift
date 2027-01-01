@@ -609,7 +609,10 @@ final class NextUpPanel: NSVisualEffectView {
 
     required init?(coder: NSCoder) { fatalError("not used") }
 
-    func show(next url: URL, seconds: Int) {
+    func show(next url: URL, after current: URL? = nil, seconds: Int) {
+        let folder = url.deletingLastPathComponent()
+        let isNewSeason = current.map { $0.deletingLastPathComponent().path != folder.path } ?? false
+        label.stringValue = isNewSeason ? "Up next, in \(folder.lastPathComponent)" : "Up next in this folder"
         name.stringValue = displayName(url)
         secondsLeft = seconds
         countdown.stringValue = seconds > 0 ? "Starts in \(seconds) seconds" : "Press Play now when you are ready"

@@ -47,10 +47,12 @@ final class RootView: NSView {
     private var clockObserver: Any?
     private var lastAutosave = Date.distantPast
     private var jumps = JumpBack()
+    private var brokeOff = false
     private var endObserver: NSObjectProtocol?
     private var breakObserver: NSObjectProtocol?
     private var idleTimer: Timer?
     private var nowPlaying: NowPlaying?
+    private var audioDevice: AudioDevice?
     private var noteTimer: Timer?
     private var occlusionObserver: NSObjectProtocol?
     private var downloadTimer: Timer?
@@ -165,9 +167,14 @@ final class RootView: NSView {
         ambient.onFrame = { [weak self] image in self?.field.show(image, animated: true) }
         // Closing the lid or sleeping the Mac pauses, so the video does not carry on by itself on waking.
         sleepObserver = NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.willSleepNotification, object: nil, queue: .main) { [weak self] _ in
-            guard let self, self.hasVideo else { return }
-            self.nextUp.hide()   // and no countdown to the next episode while nobody is there
-            if self.isPlaying { self.togglePlay() }   // pauses and saves the place
+            self?.pauseWhileAway()
+        }
+        // The same when the screen is locked or another user takes over: the sound would go on behind it.
+        NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.sessionDidResignActiveNotification, object: nil, queue: .main) { [weak self] _ in
+            self?.pauseWhileAway()
+        }
+        DistributedNotificationCenter.default().addObserver(forName: Notification.Name("com.apple.screenIsLocked"), object: nil, queue: .main) { [weak self] _ in
+            self?.pauseWhileAway()
         }
 
         NotificationCenter.default.addObserver(forName: ResumeStore.nextIsWaiting, object: nil, queue: .main) { [weak self] _ in self?.refreshTonight() }
@@ -178,6 +185,19 @@ final class RootView: NSView {
 
         showStart()
         nowPlaying = NowPlaying(player: player, root: self)
+        audioDevice = AudioDevice { [weak self] in self?.soundDeviceGone() }
+    }
+
+    func soundDeviceGone() {
+        guard hasVideo, isPlaying else { return }
+        togglePlay()
+        note("Paused, as the headphones or speaker went away. Space plays on.")
+    }
+
+    func pauseWhileAway() {
+        guard hasVideo else { return }
+        nextUp.hide()   // and no countdown to the next episode while nobody is there
+        if isPlaying { togglePlay() }   // pauses and saves the place
     }
 
     override var isFlipped: Bool { true }
@@ -436,7 +456,16 @@ final class RootView: NSView {
             return
         }
 
+        // Opened again while it is on (from Finder, say): carry on, rather than start over from the saved place.
+        if url == currentURL, !brokeOff, let item = player.currentItem, item.status == .readyToPlay,
+           !NextUpPanel.isAtEnd(position: player.currentTime().seconds, duration: item.duration.seconds) {
+            nextUp.hide()
+            player.rate = speed
+            return
+        }
+
         rememberPosition()
+        brokeOff = false
         if sleepChoice < 0 { sleepChoice = 0 }   // "End of This Video" was about the one you left
         nextUp.hide()
         currentURL = url
@@ -673,6 +702,7 @@ final class RootView: NSView {
     /// The file stopped being readable part-way: its disk was unplugged, or the rest of it is damaged.
     private func videoBrokeOff() {
         guard let url = currentURL else { return }
+        brokeOff = true
         player.pause()
         rememberPosition()
         note(FileManager.default.fileExists(atPath: url.path)
@@ -687,7 +717,7 @@ final class RootView: NSView {
         Thumbnails.forget(path: ResumeStore.key(url))
         resume.waitForNext(after: url)
         if let next = Series.next(after: url) {
-            nextUp.show(next: next, seconds: Prefs.flag(Prefs.autoNext) ? 8 : 0)
+            nextUp.show(next: next, after: url, seconds: Prefs.flag(Prefs.autoNext) ? 8 : 0)
             needsLayout = true
             note("Finished \(displayName(url))")
         } else {
@@ -790,6 +820,17 @@ final class RootView: NSView {
         renderSubtitle(Subtitles.cue(at: player.currentTime().seconds - subtitleDelay, in: cues)?.text)
         if let subtitleFile { subtitleDelays.set(subtitleDelay == 0 ? nil : String(subtitleDelay), for: subtitleFile) }
         note(Subtitles.delayLabel(subtitleDelay))
+    }
+
+    var canResetSubtitleShift: Bool { canShiftSubtitles && subtitleDelay != 0 }
+
+    /// Undoes all the shifting at once.
+    func resetSubtitleShift() {
+        guard canResetSubtitleShift else { return }
+        subtitleDelay = 0
+        renderSubtitle(Subtitles.cue(at: player.currentTime().seconds, in: cues)?.text)
+        if let subtitleFile { subtitleDelays.set(nil, for: subtitleFile) }
+        note(Subtitles.delayLabel(0))
     }
 
     /// What did they say? Plays the last subtitle line again.
@@ -998,22 +1039,14 @@ final class RootView: NSView {
         // (a subtitle file with the same name next to it is then picked up by itself)
         for url in Series.inOrder(urls) {
             if (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true {
-                if hovering, let names = try? FileManager.default.contentsOfDirectory(atPath: url.path) {
-                    if names.contains(where: VideoKind.isVideoName) { return url }
-                } else if let video = video(in: url) { return video }
+                if hovering {
+                    if Series.holdsVideo(url) { return url }
+                } else if let video = Series.video(in: url, started: Set(resume.entries().map(\.path))) { return video }
             } else if VideoKind.isVideo(url) {
                 return url
             }
         }
         return hasVideo ? urls.first { Subtitles.extensions.contains($0.pathExtension.lowercased()) } : nil
-    }
-
-    /// A folder dropped on the window: the episode to carry on with there, or else its first video.
-    private func video(in folder: URL) -> URL? {
-        guard let names = try? FileManager.default.contentsOfDirectory(atPath: folder.path) else { return nil }
-        let saved = Set(resume.entries().map(\.path))   // read once: this runs while a drag hovers
-        let started = Set(names.filter { saved.contains(ResumeStore.key(folder.appendingPathComponent($0))) })
-        return Series.startingPoint(in: names, started: started).map { folder.appendingPathComponent($0) }
     }
 
     override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {

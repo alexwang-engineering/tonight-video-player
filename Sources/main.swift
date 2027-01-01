@@ -99,6 +99,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         recentMenu.delegate = self
         recentItem.submenu = recentMenu
         file.addItem(recentItem)
+        file.addItem(item("Show in Finder", #selector(showInFinder), "r", [.command, .shift]))
         file.addItem(item("Back to Tonight", #selector(closeVideo), "\u{8}"))
         file.addItem(.separator())
         file.addItem(NSMenuItem(title: "Close Window", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w"))
@@ -161,6 +162,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         subtitles.addItem(item("Play the Last Line Again", #selector(repeatLine), "r", []))
         subtitles.addItem(item("Show Subtitles Earlier", #selector(subtitlesEarlier), "[", [.command]))
         subtitles.addItem(item("Show Subtitles Later", #selector(subtitlesLater), "]", [.command]))
+        subtitles.addItem(item("Show Subtitles as Timed in the File", #selector(resetShift), "", []))
         subtitles.addItem(.separator())
         subtitles.addItem(item("Hide Sound Descriptions", #selector(toggleSounds), "", []))
         subtitles.addItem(item("Bigger Subtitles", #selector(biggerSubtitles), "+", [.command, .shift]))
@@ -302,7 +304,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
             return (root?.hasVideo ?? false) || (root?.isWaitingForDownload ?? false) || (root?.showsMessage ?? false)
         }
         let playbackActions: [Selector] = [#selector(togglePlay), #selector(skipBack), #selector(skipForward),
-                                           #selector(chooseSubtitles), #selector(faster), #selector(slower), #selector(startOver),
+                                           #selector(chooseSubtitles), #selector(faster), #selector(slower), #selector(startOver), #selector(showInFinder),
                                            #selector(skipBackMinute), #selector(skipForwardMinute),
                                            #selector(volumeUp), #selector(volumeDown)]
         if let action = menuItem.action, playbackActions.contains(action) { return root?.hasVideo ?? false }
@@ -317,6 +319,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         case #selector(toggleRoomLight): menuItem.state = Prefs.flag(Prefs.roomLight) ? .on : .off
         case #selector(nextFrame), #selector(previousFrame): return root?.canStepFrames ?? false
         case #selector(toggleFill): menuItem.state = Prefs.flag(Prefs.fillScreen) ? .on : .off
+        case #selector(resetShift): return root?.canResetSubtitleShift ?? false
         case #selector(toggleSounds): menuItem.state = Prefs.flag(Prefs.hideSounds) ? .on : .off
         case #selector(toggleAutoNext): menuItem.state = Prefs.flag(Prefs.autoNext) ? .on : .off
         default: break
@@ -354,6 +357,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
     @objc private func backToBeforeJump() { root?.backToBeforeJump() }
     @objc private func skipBackMinute() { root?.skip(by: -60) }
     @objc private func skipForwardMinute() { root?.skip(by: 60) }
+    @objc private func showInFinder() {
+        if let url = root?.currentURL, let target = TonightRow.finderTarget(url.path) { NSWorkspace.shared.activateFileViewerSelecting([target]) }
+    }
     @objc private func startOver() { root?.startOver() }
     @objc private func skipBack() { root?.skipBack() }
     @objc private func skipForward() { root?.skipForward() }
@@ -382,6 +388,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
     @objc private func chooseSidecar(_ sender: NSMenuItem) { root?.chooseSidecar(sender.tag) }
     @objc private func subtitlesOff() { root?.subtitlesOff() }
     @objc private func repeatLine() { root?.repeatLine() }
+    @objc private func resetShift() { root?.resetSubtitleShift() }
     @objc private func subtitlesEarlier() { root?.shiftSubtitles(later: false) }
     @objc private func subtitlesLater() { root?.shiftSubtitles(later: true) }
     @objc private func biggerSubtitles() { root?.changeSubtitleSize(by: 0.1) }
