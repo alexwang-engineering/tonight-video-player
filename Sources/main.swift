@@ -99,6 +99,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         recentMenu.delegate = self
         recentItem.submenu = recentMenu
         file.addItem(recentItem)
+        file.addItem(item("Show in Finder", #selector(showInFinder), "r", [.command, .shift]))
         file.addItem(item("Back to Tonight", #selector(closeVideo), "\u{8}"))
         file.addItem(.separator())
         file.addItem(NSMenuItem(title: "Close Window", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w"))
@@ -302,7 +303,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
             return (root?.hasVideo ?? false) || (root?.isWaitingForDownload ?? false) || (root?.showsMessage ?? false)
         }
         let playbackActions: [Selector] = [#selector(togglePlay), #selector(skipBack), #selector(skipForward),
-                                           #selector(chooseSubtitles), #selector(faster), #selector(slower), #selector(startOver),
+                                           #selector(chooseSubtitles), #selector(faster), #selector(slower), #selector(startOver), #selector(showInFinder),
                                            #selector(skipBackMinute), #selector(skipForwardMinute),
                                            #selector(volumeUp), #selector(volumeDown)]
         if let action = menuItem.action, playbackActions.contains(action) { return root?.hasVideo ?? false }
@@ -354,6 +355,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
     @objc private func backToBeforeJump() { root?.backToBeforeJump() }
     @objc private func skipBackMinute() { root?.skip(by: -60) }
     @objc private func skipForwardMinute() { root?.skip(by: 60) }
+    @objc private func showInFinder() {
+        if let url = root?.currentURL, let target = TonightRow.finderTarget(url.path) { NSWorkspace.shared.activateFileViewerSelecting([target]) }
+    }
     @objc private func startOver() { root?.startOver() }
     @objc private func skipBack() { root?.skipBack() }
     @objc private func skipForward() { root?.skipForward() }
