@@ -26,6 +26,14 @@ extension ResumeStore {
 }
 
 extension Series {
+    /// Several episodes opened or dropped together start at the first one, in Next's order,
+    /// not at whichever Finder happened to name first.
+    static func inOrder(_ urls: [URL]) -> [URL] {
+        urls.sorted { orderKey($0.lastPathComponent).localizedStandardCompare(orderKey($1.lastPathComponent)) == .orderedAscending }
+    }
+
+    static func firstVideo(of urls: [URL]) -> URL? { inOrder(urls).first(where: VideoKind.isVideo) ?? urls.first }
+
     /// Whether the next file continues this one, rather than only being next in a folder such as Downloads:
     /// both names begin the same way up to a number ("Show S01E01", "Show S01E02") or are both numbered ("01 Pilot").
     static func isSameSeries(_ a: URL, _ b: URL) -> Bool {

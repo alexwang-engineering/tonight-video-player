@@ -75,6 +75,12 @@ enum Playback {
         return speeds.last { $0 < speed - 0.001 } ?? speeds[0]
     }
 
+    /// The speed picked for each series.
+    static let savedSpeeds = SubtitleChoices(name: "chosenSpeed")
+    static func savedSpeed(for url: URL) -> Float {
+        savedSpeeds.value(for: Series.home(of: url)).flatMap(Float.init).map { min(speeds[speeds.count - 1], max(speeds[0], $0)) } ?? 1
+    }
+
     static func speedLabel(_ speed: Float) -> String {
         speed == 1.0 ? "Normal" : String(format: "%g×", speed)
     }
@@ -199,6 +205,7 @@ struct ResumeStore {
             for (path, _) in oldestFirst.prefix(entries.count - Self.limit) { entries[path] = nil }
         }
         defaults.set(entries, forKey: Self.key)
+        rememberFile(url)
     }
 
     func forget(_ url: URL) {
@@ -257,17 +264,19 @@ struct RecentFiles {
 /// The next episode: the next video in the same folder, in the order Finder shows them.
 enum Series {
     static func next(after current: String, in names: [String]) -> String? {
-        let videos = names.filter(VideoKind.isVideoName)
+        let videos = names.filter { VideoKind.isVideoName($0) && ($0 == current || !isSample($0)) }
             .sorted { orderKey($0).localizedStandardCompare(orderKey($1)) == .orderedAscending }
-        guard let index = videos.firstIndex(of: current), index + 1 < videos.count else { return nil }
-        return videos[index + 1]
+        guard let index = videos.firstIndex(of: current) else { return nil }
+        // the same episode again in another format (E1.mkv, E1.mp4) is not the next one
+        return videos[(index + 1)...].first { !isSameVideo($0, current) }
     }
 
     /// Where to start in a folder: the first video stopped part-way, otherwise the first video.
     /// The folder is walked with Next from the video no other leads to, so the order is the one
     /// Next uses (Finder's, or episode numbers such as 第十集).
     static func startingPoint(in names: [String], started: Set<String>) -> String? {
-        let videos = names.filter(VideoKind.isVideoName)
+        let real = names.filter { VideoKind.isVideoName($0) && !isSample($0) }
+        let videos = (real.isEmpty ? names.filter(VideoKind.isVideoName) : real)
             .sorted { $0.localizedStandardCompare($1) == .orderedAscending }
         let followers = Set(videos.compactMap { next(after: $0, in: names) })
         var order: [String] = []
@@ -286,6 +295,15 @@ enum Series {
         return folder.appendingPathComponent(name)
     }
 
+    private static func isSameVideo(_ a: String, _ b: String) -> Bool {
+        (a as NSString).deletingPathExtension.lowercased() == (b as NSString).deletingPathExtension.lowercased()
+    }
+
+    /// "Show.S01E01.sample.mkv", the half-minute taster that comes with some downloads, is no episode.
+    static func isSample(_ name: String) -> Bool {
+        (name as NSString).deletingPathExtension.range(of: #"(?i)(^|[ ._\-(\[])sample[)\]]?$"#, options: .regularExpression) != nil
+    }
+
     /// The video Next would come from: so back and forward always follow the same order,
     /// whatever order Next uses (Finder's, or episode numbers such as 第十集).
     static func previous(before current: String, in names: [String]) -> String? {
@@ -294,6 +312,10 @@ enum Series {
         let videos = names.filter(VideoKind.isVideoName).sorted { $0.localizedStandardCompare($1) == .orderedAscending }
         let guess = videos.firstIndex(of: current).flatMap { $0 > 0 ? [videos[$0 - 1]] : nil } ?? []
         let result = (guess + videos).first { $0 != current && next(after: $0, in: names) == current }
+            // nothing leads to the second format of an episode: what comes before the first one, then
+            ?? videos.first { isSameVideo($0, current) && $0 != current }.flatMap { twin in
+                videos.first { next(after: $0, in: names) == twin }
+            }
         lastPrevious = (names, current, result)
         return result
     }
@@ -350,7 +372,12 @@ enum Subtitles {
             guard let timing = lines.firstIndex(where: { $0.contains("-->") }) else { continue }
             let parts = lines[timing].components(separatedBy: "-->")
             guard parts.count == 2, let start = time(parts[0]), let end = time(parts[1]), end > start else { continue }
-            let body = decodeEntities(stripTags(lines[(timing + 1)...].joined(separator: "\n")))
+            // some files break lines with <br> or \N; dropping those would run two words together
+            let written = lines[(timing + 1)...].joined(separator: "\n")
+                .replacingOccurrences(of: #"\s*(<br\s*/?>|\\N)\s*"#, with: "\n", options: [.regularExpression, .caseInsensitive])
+                // captions saved from YouTube time every word: "so<00:00:01.480><c> this</c>"
+                .replacingOccurrences(of: #"<\d[\d:.]*>"#, with: "", options: .regularExpression)
+            let body = decodeEntities(stripTags(written))
                 .trimmingCharacters(in: .whitespacesAndNewlines)
             if !body.isEmpty { cues.append(SubtitleCue(start: start, end: end, text: body)) }
         }
@@ -441,6 +468,12 @@ enum Subtitles {
         return String(format: "Subtitles %.1f s %@", abs(delay), delay > 0 ? "later" : "earlier")
     }
 
+    /// Where the line just heard starts; within a second of its start, the line before, so asking
+    /// again goes back one more.
+    static func lineStart(before time: Double, in cues: [SubtitleCue]) -> Double? {
+        cues.last { $0.start < time - 1 }?.start
+    }
+
     /// The cue showing at a moment, if any.
     static func cue(at time: Double, in cues: [SubtitleCue]) -> SubtitleCue? {
         // Bilingual subtitles are often two cues with the same start: both show. A cue that only
@@ -485,12 +518,11 @@ enum Subtitles {
         let wanted = base.lowercased()
         let matching = names.filter { name in
             guard extensions.contains((name as NSString).pathExtension.lowercased()) else { return false }
-            let stem = (name as NSString).deletingPathExtension.lowercased()
-            return stem == wanted || stem.hasPrefix(wanted + ".")
+            return suffix(of: name, after: base) != nil
         }
         func rank(_ name: String) -> Int {
             let tag = String((name as NSString).deletingPathExtension.lowercased().dropFirst(wanted.count))
-            let parts = Set(tag.split(whereSeparator: { ".-_& ".contains($0) }).map(String.init))
+            let parts = Set(tag.split(whereSeparator: { ".-_& ()[]（）【】".contains($0) }).map(String.init))
             if parts.isEmpty { return languages.count * 2 }
             // a file in the script you read (简体 for zh-Hans) before one in the other script (繁體)
             for (i, language) in languages.enumerated() {
@@ -541,9 +573,12 @@ enum Prefs {
     static let autoNext = "playNextAutomatically"
     static let subtitleScale = "subtitleScale"
     static let volume = "volume"
+    static let bedtime = "bedtime"
+    static let fillScreen = "fillFullScreen"
+    static let hideSounds = "hideSoundDescriptions"
 
     static func register() {
-        UserDefaults.standard.register(defaults: [roomLight: true, autoNext: true, subtitleScale: 1.0, volume: 1.0])
+        UserDefaults.standard.register(defaults: [roomLight: true, autoNext: true, subtitleScale: 1.0, volume: 1.0, bedtime: -1])
     }
 
     static func flag(_ key: String) -> Bool { UserDefaults.standard.bool(forKey: key) }
@@ -556,6 +591,22 @@ enum Tonight {
     static func pointsPerMinute(longest minutes: Double, width: Double, maximum: Double = 14) -> Double {
         guard minutes > 0, width > 0 else { return maximum }
         return min(maximum, width / minutes)
+    }
+
+    /// The marks to draw: every half hour, or only every hour, two, … when `spacing`, the points
+    /// between half hours, leaves no room for their times side by side. Bedtime is always one of them.
+    static func marks(after now: Date, within minutes: Double, spacing: Double, bedtime: Date? = nil, calendar: Calendar = .current) -> [Date] {
+        let room = 62.0, all = halfHours(after: now, within: minutes, calendar: calendar)
+        let step = [1, 2, 4, 6, 8, 12].first { Double($0) * spacing >= room } ?? 24
+        return all.filter { mark in
+            if let bedtime {
+                let away = mark.timeIntervalSince(bedtime) / 1800 * spacing
+                if abs(away) < 1 { return true }
+                if away > -room, away < room + 20 { return false }
+            }
+            let parts = calendar.dateComponents([.hour, .minute], from: mark)
+            return ((parts.hour ?? 0) * 2 + (parts.minute ?? 0) / 30) % step == 0
+        }
     }
 
     /// The half-hour marks after `now` and up to `minutes` later (21:37 → 22:00, 22:30 …).
@@ -598,6 +649,13 @@ enum Tonight {
     /// "4 videos to finish", "1 video to finish".
     static func countLabel(_ count: Int) -> String {
         count == 1 ? "1 video to finish" : "\(count) videos to finish"
+    }
+
+    /// "2 more on “T7”, which is not connected."; `disks` has one name for each video.
+    static func elsewhereLabel(_ disks: [String]) -> String? {
+        guard let first = disks.first else { return nil }
+        let names = Set(disks)
+        return "\(disks.count) more on " + (names.count == 1 ? "“\(first)”, which is not connected." : "\(names.count) disks that are not connected.")
     }
 
     /// Which of `count` rows are on screen when `fit` fit, scrolled down by `offset` rows.
