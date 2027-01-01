@@ -206,10 +206,12 @@ final class TonightRow: NSView {
         stopped.frame = NSRect(x: 144, y: bounds.height / 2 + 2, width: axisX - 156, height: 18)
         let width = max(6, CGFloat(minutesLeft) * scale)
         bar.frame = NSRect(x: axisX, y: (bounds.height - 34) / 2, width: width, height: 34)
+        bar.layer?.cornerRadius = min(17, width / 2)
         var labelX = bar.frame.maxX + 12
         if let nextMinutes {
             let rect = NSRect(x: bar.frame.maxX + 4, y: bar.frame.minY + 0.75, width: max(6, CGFloat(nextMinutes) * scale), height: 32.5)
-            nextBar.path = CGPath(roundedRect: rect, cornerWidth: 16, cornerHeight: 16, transform: nil)
+            let corner = min(16, rect.width / 2)
+            nextBar.path = CGPath(roundedRect: rect, cornerWidth: corner, cornerHeight: corner, transform: nil)
             labelX = rect.maxX + 12
         } else {
             nextBar.path = nil
