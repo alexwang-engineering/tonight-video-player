@@ -162,6 +162,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         subtitles.addItem(item("Show Subtitles Earlier", #selector(subtitlesEarlier), "[", [.command]))
         subtitles.addItem(item("Show Subtitles Later", #selector(subtitlesLater), "]", [.command]))
         subtitles.addItem(.separator())
+        subtitles.addItem(item("Hide Sound Descriptions", #selector(toggleSounds), "", []))
         subtitles.addItem(item("Bigger Subtitles", #selector(biggerSubtitles), "+", [.command, .shift]))
         subtitles.addItem(item("Smaller Subtitles", #selector(smallerSubtitles), "-", [.command, .shift]))
         subtitles.addItem(.separator())
@@ -316,6 +317,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         case #selector(toggleRoomLight): menuItem.state = Prefs.flag(Prefs.roomLight) ? .on : .off
         case #selector(nextFrame), #selector(previousFrame): return root?.canStepFrames ?? false
         case #selector(toggleFill): menuItem.state = Prefs.flag(Prefs.fillScreen) ? .on : .off
+        case #selector(toggleSounds): menuItem.state = Prefs.flag(Prefs.hideSounds) ? .on : .off
         case #selector(toggleAutoNext): menuItem.state = Prefs.flag(Prefs.autoNext) ? .on : .off
         default: break
         }
@@ -369,6 +371,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
     @objc private func playNextInFolder() { root?.playNextInFolder() }
     @objc private func playPreviousInFolder() { root?.playPreviousInFolder() }
     @objc private func toggleAutoNext() { Prefs.toggle(Prefs.autoNext) }
+    @objc private func toggleSounds() { Prefs.toggle(Prefs.hideSounds); root?.preferencesChanged() }
     @objc private func toggleFill() { Prefs.toggle(Prefs.fillScreen); root?.preferencesChanged() }
     @objc private func toggleRoomLight() { Prefs.toggle(Prefs.roomLight); root?.preferencesChanged() }
     @objc private func chooseBedtime(_ sender: NSMenuItem) {

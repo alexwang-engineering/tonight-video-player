@@ -753,6 +753,7 @@ final class RootView: NSView {
 
     private func renderSubtitle(_ text: String?) {
         currentCueText = text
+        let text = Prefs.flag(Prefs.hideSounds) ? text.map(Subtitles.withoutSounds) : text
         guard let text, !text.isEmpty, hasVideo else {
             subtitleText.isHidden = true
             return
